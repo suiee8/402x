@@ -13,6 +13,7 @@ vi.mock('node:https', () => ({
         const reply = Object.assign(Readable.from([Buffer.from('{}')]), {
           statusCode: 200,
           rawHeaders: ['content-type', 'application/json'],
+          rawTrailers: [],
           complete: true,
         });
         receive(reply);

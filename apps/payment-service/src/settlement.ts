@@ -237,9 +237,31 @@ export class BaseReader implements ChainReader {
     return !used;
   }
   async confirm(tx: Hex, nonce: Hex, start: bigint) {
-    await this.chain();
+    // Bound the entire proof, including reconnects, canonical block and nonce
+    // reads. Keep each confirmation's cancellation signal local to this call.
     const end = this.clock() + 40;
-    for (let n = 0; n < 10 && this.clock() < end; n++) {
+    const signal = AbortSignal.timeout(40000);
+    const checkTime = () => check(!signal.aborted && this.clock() < end, 'CONFIRMATION_TIMEOUT');
+    const bounded = new BaseReader(
+      async (where, options) => {
+        checkTime();
+        const result = await this.net(where, { ...options, signal });
+        checkTime();
+        return result;
+      },
+      this.p,
+      this.clock,
+    );
+    try {
+      return await bounded.poll(tx, nonce, start, signal);
+    } catch (error) {
+      checkTime();
+      throw error;
+    }
+  }
+  private async poll(tx: Hex, nonce: Hex, start: bigint, signal: AbortSignal) {
+    await this.chain();
+    for (let n = 0; n < 10; n++) {
       const raw = await this.rpc('eth_getTransactionReceipt', tx);
       if (raw !== null) {
         const proof = verifyReceipt(raw, this.p, tx, nonce);
@@ -259,7 +281,7 @@ export class BaseReader implements ChainReader {
           return Number(mined.timestamp);
         }
       }
-      if (n < 9) await sleep(1500);
+      if (n < 9) await sleep(1500, undefined, { signal });
     }
     throw new GuardError('CONFIRMATION_TIMEOUT');
   }

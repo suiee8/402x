@@ -65,6 +65,29 @@ it('never follows a redirect on a signed route, even to the same origin', async 
   }
 });
 
+it('rejects an undeclared payment trailer conflicting with the original response', async () => {
+  const server = await localTLS((_req, res) => {
+    res.writeHead(402, { 'Content-Type': 'application/json', 'Payment-Required': 'e30=' });
+    res.write('{}');
+    res.addTrailers({ 'Payment-Response': 'e30=' });
+    res.end();
+  });
+  try {
+    await expect(server.send('paid')).rejects.toThrow('RESPONSE_TRAILERS');
+  } finally {
+    server.close();
+  }
+});
+
+it.each([
+  ['Payment-Signature', ''],
+  ['Payment-Required', ''],
+  ['Payment-Response', ''],
+  ['Transfer-Encoding', 'gzip, chunked'],
+])('rejects ambiguous framing or an empty %s header', (name, value) => {
+  expect(() => headersOf([name, value])).toThrow();
+});
+
 it('rejects invalid TLS trust before any HTTP request', async () => {
   let hits = 0;
   const server = await localTLS((_req, res) => {

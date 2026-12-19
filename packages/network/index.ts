@@ -19,7 +19,7 @@ export type Route = keyof typeof ROUTES;
 export type Reply = { status: number; headers: Record<string, string>; body: string };
 export type Transport = (
   where: Route,
-  options?: { payload?: unknown; authorization?: string },
+  options?: { payload?: unknown; authorization?: string; signal?: AbortSignal },
 ) => Promise<Reply>;
 export function clearSocket(path: string) {
   if (!existsSync(path)) return;
@@ -63,6 +63,12 @@ export function headersOf(raw: string[]): Record<string, string> {
     const name = raw[i]?.toLowerCase(),
       value = raw[i + 1];
     check(name && value !== undefined, 'INVALID_HEADER');
+    check(!name.startsWith('payment-') || value.trim().length > 0, 'INVALID_HEADER');
+    check(name !== 'trailer', 'RESPONSE_TRAILERS');
+    check(
+      name !== 'transfer-encoding' || value.toLowerCase() === 'chunked',
+      'UNSUPPORTED_ENCODING',
+    );
     size += Buffer.byteLength(name) + Buffer.byteLength(value) + 4;
     check(size <= 32768 && value.length <= 16384, 'HEADER_TOO_LARGE');
     check(
@@ -86,7 +92,7 @@ export function headersOf(raw: string[]): Record<string, string> {
   }
   check(!(headers['content-length'] && headers['transfer-encoding']), 'AMBIGUOUS_LENGTH');
   check(
-    !headers['content-encoding'] || headers['content-encoding'] === 'identity',
+    headers['content-encoding'] === undefined || headers['content-encoding'] === 'identity',
     'UNSUPPORTED_ENCODING',
   );
   return headers;
@@ -125,6 +131,8 @@ async function collect(res: IncomingMessage, limit: number): Promise<Reply> {
     validateResponse(status, headers, limit);
     const body = await boundedBytes(res, limit);
     check(res.complete, 'TRUNCATED_RESPONSE');
+    // A peer may append undeclared fields after the last chunk.
+    check(res.rawTrailers.length === 0, 'RESPONSE_TRAILERS');
     return { status, headers, body };
   } finally {
     res.destroy();
@@ -142,7 +150,9 @@ export function transport(
     check(options.authorization === undefined || where === 'paid', 'PAYMENT_HEADER_DENIED');
     const body = post ? JSON.stringify(options.payload) : undefined;
     check(!body || Buffer.byteLength(body) <= 65536, 'REQUEST_TOO_LARGE');
-    const deadline = options.authorization || where === 'settle' ? 30000 : 15000;
+    const deadline = AbortSignal.timeout(
+      options.authorization || where === 'settle' ? 30000 : 15000,
+    );
     const socketPath = local
       ? sellerSocket
       : where === 'rpc'
@@ -174,7 +184,7 @@ export function transport(
           minVersion: 'TLSv1.2',
           ...(local ? { ca: cert } : {}),
           maxHeaderSize: 32768,
-          signal: AbortSignal.timeout(deadline),
+          signal: options.signal ? AbortSignal.any([deadline, options.signal]) : deadline,
         },
         (res) => {
           collect(res, local ? 65536 : 262144).then(resolve, reject);

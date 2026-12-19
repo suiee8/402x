@@ -510,13 +510,33 @@ it('requires a later head and the canonical receipt block even after inclusion',
   await expect(pending.confirm(tx, nonce, 10n)).rejects.toThrow('CONFIRMATION_TIMEOUT');
 });
 
+it('rejects a nonce confirmation that completes after the receipt deadline', async () => {
+  let now = nowSec();
+  const mined = { ...block, timestamp: numberToHex(now) };
+  const queue = rpcQueue([chain, receipt(nonce), { ...mined, number: '0xb' }, mined, word(1)]);
+  let calls = 0;
+  const reader = new BaseReader(
+    async (route, options) => {
+      const result = await queue(route, options);
+      if (++calls === 5) now += 40;
+      return result;
+    },
+    policy,
+    () => now,
+  );
+  await expect(reader.confirm(tx, nonce, 10n)).rejects.toThrow('CONFIRMATION_TIMEOUT');
+  expect(calls).toBe(5);
+});
+
 it('stops polling after ten missing receipts and bounds nonce discovery to the initial range', async () => {
   const queries = vi.fn(rpcQueue([chain, ...Array(10).fill(null)]));
   const reader = new BaseReader(queries, policy);
   vi.mocked(sleep).mockClear();
   await expect(reader.confirm(tx, nonce, 10n)).rejects.toThrow('CONFIRMATION_TIMEOUT');
   expect(queries).toHaveBeenCalledTimes(11);
-  expect(vi.mocked(sleep).mock.calls).toEqual(Array.from({ length: 9 }, () => [1500]));
+  expect(vi.mocked(sleep).mock.calls).toEqual(
+    Array.from({ length: 9 }, () => [1500, undefined, { signal: expect.any(AbortSignal) }]),
+  );
   const logs = vi.fn(
     rpcQueue([chain, { ...block, number: '0x1000', timestamp: numberToHex(nowSec()) }, []]),
   );
