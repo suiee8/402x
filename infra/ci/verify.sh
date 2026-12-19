@@ -1,5 +1,10 @@
 #!/bin/sh
 set -eu
+case "${1:-debian}" in
+  debian) image=phase1-check:local ;;
+  alpine) image=phase1-check-alpine:local ;;
+  *) exit 2 ;;
+esac
 # No bind mounts, named volumes, host environment passthrough or external network.
 # Vitest creates a per-run API token under XDG_DATA_HOME on the disposable tmpfs.
 exec docker run --rm --pull=never --network none --read-only --cap-drop ALL \
@@ -11,4 +16,4 @@ exec docker run --rm --pull=never --network none --read-only --cap-drop ALL \
   --tmpfs /app/artifacts:rw,nosuid,nodev,size=16m,uid=1000 \
   --tmpfs /app/node_modules/.vite:rw,nosuid,nodev,size=16m,uid=1000 \
   --tmpfs /app/node_modules/.vite-temp:rw,nosuid,nodev,size=16m,uid=1000 \
-  phase1-check:local
+  "$image"

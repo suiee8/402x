@@ -81,6 +81,10 @@ jobs:
         run: docker build --file infra/ci/Dockerfile --tag phase1-check:local .
       - name: Run build and tests without networking or host mounts
         run: sh infra/ci/verify.sh
+      - name: Repeat the isolated suite on Alpine with musl-native dependencies
+        run: |
+          docker build -f infra/ci/Dockerfile --build-arg VERIFY_BASE=alpine -t phase1-check-alpine:local .
+          sh infra/ci/verify.sh alpine
       - name: Build and exercise the shipping images without payment stores
         shell: bash
         run: |
