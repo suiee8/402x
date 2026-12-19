@@ -32,6 +32,7 @@ services:
     command: [bootstrap.mjs, wallet]
     volumes:
       - vault:/vault
+      - unlock:/unlock
       - offline-receiver:/seller-state
   cert-init:
     <<: *bootstrap
@@ -43,6 +44,7 @@ volumes:
   ledger:
   seller-db:
   vault:
+  unlock:
   offline-receiver:
   tls:
   trust:

@@ -119,7 +119,15 @@ services:
       <<: *public
       WALLET_SECRET_FILE: /vault/buyer.key
     network_mode: none
-    volumes: [ledger:/state, vault:/vault:ro, rpc:/rpc:ro, trust:/trust:ro, seller:/seller:ro]
+    volumes:
+      [
+        ledger:/state,
+        vault:/vault:ro,
+        unlock:/unlock:ro,
+        rpc:/rpc:ro,
+        trust:/trust:ro,
+        seller:/seller:ro,
+      ]
   ollama:
     <<: *restrictions
     image: ollama/ollama:0.40.24@sha256:f9a92abdf334d4b28a0f4549ba42b155382ed8cfb154e9a88411daa61fad8c60
@@ -154,6 +162,9 @@ services:
     command: [dist/apps/planner/src/main.js]
 
 volumes:
+  unlock:
+    external: true
+    name: x402-phase1_unlock
   vault:
     external: true
     name: x402-phase1_vault

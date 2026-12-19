@@ -23,6 +23,7 @@ WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY --from=deps /app/package.json ./
 COPY --from=deps --chown=65532:65532 /empty /vault
+COPY --from=deps --chown=65532:65532 /empty /unlock
 COPY --from=deps --chown=65532:65532 /empty /state
 COPY --from=deps --chown=65532:65532 /empty /seller-state
 COPY --from=deps --chown=65532:65532 /empty /tls
@@ -32,6 +33,7 @@ COPY --from=deps --chown=65532:65532 /empty /facilitator
 COPY --from=deps --chown=65532:65532 /empty /seller
 
 FROM sandbox AS bootstrap
+COPY dist/packages/wallet/index.js ./keystore.js
 COPY infra/containers/bootstrap.mjs infra/containers/dev-key.mjs ./
 CMD ["bootstrap.mjs"]
 

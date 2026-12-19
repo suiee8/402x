@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
+import { openKey, sealedLength } from '../../../packages/wallet/index.js';
 import { lstatSync, readFileSync } from 'node:fs';
 import { privateKeyToAccount } from 'viem/accounts';
 import { recoverTypedDataAddress, type Hex } from 'viem';
@@ -66,15 +67,30 @@ export function loadWallet(p: Policy, env = process.env): Wallet {
     'UNSAFE_SECRET_SOURCE',
   );
   const path = env.WALLET_SECRET_FILE;
-  const stat = lstatSync(path);
-  check(
-    stat.isFile() &&
-      stat.size === 66 &&
-      stat.uid === process.getuid?.() &&
-      (stat.mode & 0o777) === 0o400,
-    'UNSAFE_KEY_PERMISSIONS',
-  );
-  const account = privateKeyToAccount(hash32.parse(readFileSync(path, 'utf8')));
+  const pass = '/unlock/key';
+  for (const [name, size] of [
+    [path, sealedLength],
+    [pass, 32],
+  ] as const) {
+    const stat = lstatSync(name);
+    check(
+      stat.isFile() &&
+        stat.size === size &&
+        stat.nlink === 1 &&
+        stat.uid === process.getuid?.() &&
+        (stat.mode & 0o777) === 0o400,
+      'UNSAFE_KEY_PERMISSIONS',
+    );
+  }
+  const secret = readFileSync(pass);
+  let account;
+  try {
+    account = privateKeyToAccount(openKey(readFileSync(path), secret, 'buyer'));
+  } catch {
+    throw Error('KEYSTORE_UNAVAILABLE');
+  } finally {
+    secret.fill(0);
+  }
   check(
     account.address === p.buyer && readFileSync('/vault/seller.address', 'utf8') === p.recipient,
     'WALLET_MISMATCH',

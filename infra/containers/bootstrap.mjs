@@ -9,7 +9,8 @@ import {
   openSync,
   closeSync,
 } from 'node:fs';
-import { createPrivateKey, X509Certificate } from 'node:crypto';
+import { sealKey, openKey } from './keystore.js';
+import { randomBytes, createPrivateKey, X509Certificate } from 'node:crypto';
 import { networkInterfaces } from 'node:os';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { developmentBuyer } from './dev-key.mjs';
@@ -36,23 +37,39 @@ function wallet(development) {
     recipient = '/vault/seller.address';
   const fresh =
     !existsSync(file) && !existsSync(recipient) && !existsSync('/seller-state/receiver.key');
-  if (development) ensure(fresh);
+  const pass = '/unlock/key';
+  ensure(fresh && !existsSync(pass));
+  chmodSync('/unlock', 0o700);
   if (fresh) {
     const buyer = development ? developmentBuyer(readFileSync(0)) : generatePrivateKey();
     // Keep the demo receiving key outside the payment service in a separate offline archive.
     const receiver = generatePrivateKey();
     chmodSync('/seller-state', 0o700);
-    writeNew('/seller-state/receiver.key', receiver);
+    const secret = randomBytes(32);
+    try {
+      writeNew(pass, secret);
+      writeNew('/seller-state/receiver.key', sealKey(receiver, secret, 'receiver'));
+      writeNew(file, sealKey(buyer, secret, 'buyer'));
+    } finally {
+      secret.fill(0);
+    }
     writeNew(recipient, privateKeyToAccount(receiver).address);
-    writeNew(file, buyer);
   }
   ensurePrivate(file);
   ensurePrivate(recipient);
   ensurePrivate('/seller-state/receiver.key');
-  const buyer = privateKeyToAccount(readFileSync(file, 'utf8')).address;
-  const seller = privateKeyToAccount(readFileSync('/seller-state/receiver.key', 'utf8')).address;
-  ensure(buyer !== seller && seller === readFileSync(recipient, 'utf8'));
-  return { buyer, seller };
+  ensurePrivate(pass);
+  const secret = readFileSync(pass);
+  try {
+    const buyer = privateKeyToAccount(openKey(readFileSync(file), secret, 'buyer')).address;
+    const seller = privateKeyToAccount(
+      openKey(readFileSync('/seller-state/receiver.key'), secret, 'receiver'),
+    ).address;
+    ensure(buyer !== seller && seller === readFileSync(recipient, 'utf8'));
+    return { buyer, seller };
+  } finally {
+    secret.fill(0);
+  }
 }
 function tls() {
   chmodSync('/tls', 0o700);

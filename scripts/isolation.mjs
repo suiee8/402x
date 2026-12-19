@@ -32,7 +32,7 @@ function command(args) {
   return JSON.parse(r.stdout);
 }
 const { services, volumes } = command(['config', '--format', 'json']);
-for (const name of ['vault', 'ledger', 'seller-db', 'tls', 'trust', 'models']) {
+for (const name of ['vault', 'unlock', 'ledger', 'seller-db', 'tls', 'trust', 'models']) {
   assert.equal(volumes[name].external, true);
   assert.equal(volumes[name].name, 'x402-phase1_' + name);
 }
@@ -42,6 +42,7 @@ const mounts = {
   payment: [
     'ledger:/state',
     'vault:/vault:ro',
+    'unlock:/unlock:ro',
     'rpc:/rpc:ro',
     'trust:/trust:ro',
     'seller:/seller:ro',
@@ -62,6 +63,18 @@ assert.deepEqual(Object.keys(services).sort(), Object.keys(mounts).sort());
 for (const [name, spec] of Object.entries(services)) {
   assert.equal(spec.user, '65532:65532');
   assert.equal(spec.read_only, true);
+  assert(spec.pids_limit > 0 && spec.mem_limit > 0 && Number(spec.cpus) > 0);
+  // Compose omits zero-valued fields when rendering a limit as JSON.
+  const core = spec.ulimits.core;
+  assert(
+    core === 0 ||
+      (core &&
+        typeof core === 'object' &&
+        Object.keys(core).every((k) => ['soft', 'hard'].includes(k) && core[k] === 0)),
+  );
+  assert.equal(spec.logging.driver, 'local');
+  assert.equal(spec.logging.options['max-size'], '1m');
+  assert.equal(spec.logging.options['max-file'], '2');
   assert.deepEqual(spec.cap_drop, ['ALL']);
   assert(spec.security_opt.includes('no-new-privileges:true'));
   assert(!spec.privileged && !spec.cap_add && !spec.devices && !spec.ports && !spec.volumes_from);
@@ -87,6 +100,7 @@ const probe = `
 const fs = require('node:fs');
 const check = require('node:assert/strict');
 check.equal(process.getuid(), 65532);
+check(/^Max core file size\\s+0\\s+0\\s/m.test(fs.readFileSync('/proc/self/limits','utf8')));
 check.deepEqual(Object.keys(require('node:os').networkInterfaces()), ['lo']);
 check(!fs.existsSync('/var/run/docker.sock') && !fs.existsSync('/vault/buyer.key'));
 check(!process.env.WALLET_SECRET_FILE && !process.env.BUYER_PRIVATE_KEY);

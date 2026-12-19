@@ -55,7 +55,7 @@ try {
     if (
       values.BUYER_PUBLIC_ADDRESS ||
       values.SELLER_PAY_TO_ADDRESS ||
-      ['vault', 'offline-receiver', 'ledger', 'seller-db'].some((name) =>
+      ['vault', 'unlock', 'offline-receiver', 'ledger', 'seller-db'].some((name) =>
         volumes.includes('x402-phase1_' + name),
       )
     ) {
