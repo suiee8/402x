@@ -95,12 +95,15 @@ export class BaseReader implements ChainReader{
   }
   const data=await this.call(encodeFunctionData({abi,functionName:'balanceOf',args:[this.p.buyer]}));
   const balance=decodeFunctionResult({abi,functionName:'balanceOf',data});
+  check(typeof balance === 'bigint' && balance >= 0n, 'INVALID_BALANCE');
   const latest=await this.latest();
   return {balance,height:latest.number};
  }
  async unused(nonce:Hex){
   const data=await this.call(encodeFunctionData({abi,functionName:'authorizationState',args:[this.p.buyer,nonce]}));
-  return !decodeFunctionResult({abi,functionName:'authorizationState',data});
+  const used = decodeFunctionResult({abi,functionName:'authorizationState',data});
+  check(typeof used === 'boolean', 'INVALID_AUTHORIZATION_STATE');
+  return !used;
  }
  async confirm(tx:Hex,nonce:Hex,start:bigint){
    await this.chain();

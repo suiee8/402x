@@ -24,7 +24,8 @@ export function address(s:string){
   return getAddress(s);
 }
 export const accountAddress=z.string().transform(address);
-export const uintString=z.string().regex(/^(0|[1-9][0-9]{0,77})$/).refine(v=>v.length<=78 && BigInt(v)<(1n<<256n));
+const canonicalUint = /^(?:0|[1-9][0-9]{0,77})(?![\s\S])/;
+export const uintString = z.string().refine(v => canonicalUint.test(v) && BigInt(v) < (1n << 256n));
 export const positiveAmount=uintString.refine(s=>s!=='0');
 export const hash32=z.templateLiteral(['0x',z.string().regex(/^[a-fA-F0-9]{64}$/)]);
 export const signature65=z.templateLiteral(['0x',z.string().regex(/^[a-fA-F0-9]{130}$/)]);
