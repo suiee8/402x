@@ -28,7 +28,6 @@ import {
   hash32,
 } from '../packages/shared/index.js';
 
-const op = process.argv[2];
 const raw = () => readFileSync('.env', 'utf8');
 const app = 'dist/apps/payment-service/src/main.js';
 const ai = 'dist/apps/planner/src/main.js';
@@ -173,7 +172,11 @@ export function repeatStatus(control: BuyerControl, status = control('status')) 
   }
 }
 
-const buyerStatus = z.object({ halted: z.boolean(), approval: approval.shape.approval.nullable() });
+const buyerStatus = z.object({
+  state: z.string().nullable(),
+  halted: z.boolean(),
+  approval: approval.shape.approval.nullable(),
+});
 
 // Preloading can outlast an approval. A cancelled or expired continuation must
 // never silently turn into a new task, even if the resource is unchanged.
@@ -197,12 +200,16 @@ export function prepareBuyer(mode: Policy['mode'], control: BuyerControl, warm: 
     active?.binding === next.approval?.binding && active?.authorized === next.approval?.authorized,
     'APPROVAL_CHANGED',
   );
-  return { previous: active?.task };
+  return { previous: active?.task, cached: next.state === 'COMPLETED' };
 }
 
-async function main() {
-  const { p, parsed } = publicConfig(raw(), process.env, op === 'dry-run');
-  const cliEnv = { ...process.env, ...parsed };
+export async function runOperator(
+  [op, argument] = process.argv.slice(2),
+  content = raw(),
+  env: NodeJS.ProcessEnv = process.env,
+) {
+  const { p, parsed } = publicConfig(content, env, op === 'dry-run');
+  const cliEnv = { ...env, ...parsed };
   function docker(args: string[], input?: unknown, display = false, timeout = 150000) {
     const r = spawnSync('docker', [...compose, ...args], {
       env: cliEnv,
@@ -273,7 +280,7 @@ async function main() {
     return;
   }
   if (op === 'approve' || op === 'resume' || op === 'cancel') {
-    output(await confirmControl(op, p, process.argv[3], control, process.stdin, process.stdout));
+    output(await confirmControl(op, p, argument, control, process.stdin, process.stdout));
     return;
   }
   if (op && (ops.has(op) || op === 'reconcile')) {
@@ -283,20 +290,24 @@ async function main() {
   check(op === 'buy' || op === 'dry-run' || op === 'e2e', 'UNKNOWN_COMMAND');
   check((op === 'dry-run') === (p.mode === 'dry-run'), 'MODE_MISMATCH');
   if (op === 'e2e') check(p.liveOptIn, 'LIVE_TEST_DISABLED');
-  const request = process.argv[3] ?? DEMO_TASK;
+  const request = argument ?? DEMO_TASK;
   check(op !== 'e2e' || request === DEMO_TASK, 'FIXED_E2E_TASK');
   intent(request);
-  const { previous, review } = prepareBuyer(p.mode, control, warm);
+  const { previous, review, cached } = prepareBuyer(p.mode, control, warm);
   if (review) {
     output(review);
     process.exitCode = 2;
     return;
   }
   const initial = op === 'e2e' ? before.parse(control('doctor')) : undefined;
+  // A completed purchase and the E2E duplicate check require only the offline
+  // ledger role. A missing record cannot fall through to a fresh purchase.
+  const cache = async (args: unknown) => run('ops', app, 'cache', args);
   const tools = {
     plan: async (text: string) => run('planner', ai, 'plan', text),
-    execute: async (args: unknown) =>
-      run(op === 'dry-run' ? 'inspector' : 'payment', app, op, args),
+    execute: cached
+      ? cache
+      : async (args: unknown) => run(op === 'dry-run' ? 'inspector' : 'payment', app, op, args),
     summarize: async (record: unknown) => run('planner', ai, 'summarize', record),
   };
   const out = await executeTask(request, tools, previous);
@@ -335,7 +346,7 @@ async function main() {
     remainingTestUSDC: formatUnits(BigInt(out.remaining), 6),
   });
   if (initial) {
-    const duplicate = await executeTask(request, tools);
+    const duplicate = await executeTask(request, { ...tools, execute: cache });
     check(duplicate.outcome === 'CACHE_HIT' && duplicate.tx === out.tx, 'DUPLICATE_TEST_FAILED');
     const evidence = proof.parse(control('audit-payment'));
     const final = before.parse(control('doctor'));
@@ -357,8 +368,8 @@ async function main() {
     });
   }
 }
-if (process.argv[1]?.endsWith('operator.js'))
-  main().catch((e) => {
+if (import.meta.main)
+  runOperator().catch((e) => {
     console.error(
       'Stopped safely. ' + reason(e) + '. Inspect payments:status before another request.',
     );

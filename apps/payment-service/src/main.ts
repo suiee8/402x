@@ -25,8 +25,10 @@ import { loadWallet } from './signer.js';
 import { inspectRepeat, reconcile } from './reconciliation.js';
 import { purchase } from './service.js';
 import { validateChallenge } from './challenge.js';
+import { validatedPlan } from '../../buyer/src/controller.js';
 
 const readInput = () => parseJson(readFileSync(0, 'utf8'), 8192);
+const request = z.strictObject({ task: taskSchema, plan: z.unknown() });
 async function main() {
   process.umask(0o077);
   requireIsolation();
@@ -65,6 +67,12 @@ export async function dispatch(
   if (op === 'approve') {
     db.approve(ID.parse(input()));
     return db.status();
+  }
+  if (op === 'cache') {
+    const req = request.parse(input());
+    validatedPlan(req.task, req.plan);
+    const data = db.start(req.task, true);
+    return { outcome: 'CACHE_HIT', data, status: db.status() };
   }
   const net = connect(),
     chain = new BaseReader(net, p);
@@ -118,7 +126,7 @@ export async function dispatch(
   check(op === 'buy' || op === 'dry-run' || op === 'e2e', 'UNKNOWN_COMMAND');
   check((op === 'dry-run') === (p.mode === 'dry-run'), 'MODE_MISMATCH');
   if (op === 'e2e') check(p.liveOptIn, 'LIVE_TEST_DISABLED');
-  const req = z.strictObject({ task: taskSchema, plan: z.unknown() }).parse(input());
+  const req = request.parse(input());
   const result = await purchase(
     { policy: p, ledger: db, chain, net, wallet: () => loadWallet(p) },
     req.task,

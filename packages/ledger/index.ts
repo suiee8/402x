@@ -228,7 +228,7 @@ export class Ledger {
     check(typeof r?.body === 'string' && r.digest === sha256(r.body), 'DELIVERY_INTEGRITY');
     return weather.parse(parseJson(r.body));
   }
-  start(task: Task) {
+  start(task: Task, cacheOnly = false) {
     return this.transaction(() => {
       const now = this.checkOpen(),
         p = this.p;
@@ -239,6 +239,7 @@ export class Ledger {
         append(this.db, p, now, 'CACHE_HIT', task.taskId);
         return data;
       }
+      check(!cacheOnly, 'CACHE_UNAVAILABLE');
       if (state === 'APPROVAL_PENDING' || state === 'APPROVED') {
         const a = this.approvalRecord();
         if (a && now >= a.expires) this.transition('EXPIRED');

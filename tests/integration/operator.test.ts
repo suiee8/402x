@@ -96,7 +96,7 @@ it('stops before model preload on a pending approval, a dry continuation or a ha
     db.approve(db.pending()?.binding ?? '');
     expect(() => prepareBuyer('dry-run', control, warm)).toThrow('APPROVAL_MODE_MISMATCH');
     expect(warm).not.toHaveBeenCalled();
-    expect(prepareBuyer('testnet', control, warm)).toEqual({ previous: task });
+    expect(prepareBuyer('testnet', control, warm)).toEqual({ previous: task, cached: false });
     db.stop();
     expect(() => prepareBuyer('testnet', control, warm)).toThrow('HALTED');
     expect(warm).toHaveBeenCalledOnce();
@@ -303,6 +303,26 @@ it('runs the keyless doctor, dry run and local controls without a wallet', async
     expect(await run('status')).toEqual(ctx.ledger.status());
     expect(await run('reconcile')).toEqual(ctx.ledger.status());
     expect(ctx.counts.sign).toBe(0);
+  } finally {
+    ctx.ledger.close();
+  }
+});
+
+it('reads completed results offline and never discovers a replacement if the cache is absent', async () => {
+  const ctx = fakeContext();
+  const connect = vi.fn(() => ctx.net);
+  const read = () =>
+    dispatch('cache', ctx.ledger, policy, () => ({ task: demoTask(), plan }), connect);
+  try {
+    const empty = ctx.ledger.integrity();
+    await expect(read()).rejects.toThrow('CACHE_UNAVAILABLE');
+    expect(ctx.ledger.integrity()).toEqual(empty);
+    await purchase(ctx, demoTask(), plan);
+    await expect(read()).resolves.toMatchObject({ outcome: 'CACHE_HIT', status: { tx } });
+    expect(connect).not.toHaveBeenCalled();
+    expect(ctx.counts).toEqual({ reads: 1, sign: 1, submit: 1, settles: 1 });
+    ctx.ledger.stop();
+    await expect(read()).rejects.toThrow('HALTED');
   } finally {
     ctx.ledger.close();
   }
