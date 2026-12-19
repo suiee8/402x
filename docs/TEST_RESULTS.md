@@ -2,6 +2,18 @@
 
 2026-12-19 · Base Sepolia only · Mainnet DISABLED
 
+## Native and image verification
+
+[Hosted run 50527121280](https://github.com/suiee8/402x/actions/runs/50527121280) passed on `142f4526762f8f37669db7c26f66ca1ab4ec6f47`. Windows and macOS ran the native suite. Linux ran the networkless suite, then built the bootstrap and application images. The separate local Linux run passed 338 tests in 22 files, with 95.96% line and 97.87% branch coverage. Each compiled four-worker case created one reservation and zero signatures.
+
+The [first macOS run](https://github.com/suiee8/402x/actions/runs/50526892082) reported transport failures across local HTTPS fixtures. The fixture now supplies an explicit test certificate profile and macOS CI selects Homebrew OpenSSL 3. A new test verifies the socket and certificate before HTTP. Production TLS policy is unchanged.
+
+The [Dockerfile](../infra/containers/Dockerfile) uses the official Node 26.15.1 binary with pinned Wolfi libraries for the application, bootstrap and model downloader. Debian remains in the build stage. The [image check](../infra/ci/runtime.mjs) verifies eight installed packages, including glibc 2.44-r38 and GCC runtime libraries 16.2.0-r5. It also checks the non-root identity, TLS initialization and in-memory SQLite. The application image passed both worker cases and both relay shutdown probes with no external network.
+
+**Open verification.** The [historical scan](#security-scans) measured the former Debian image. The replacement omits the standalone Debian OpenSSL package, but Node still embeds OpenSSL 3.5.10. A different distribution and package inventory cannot establish closure of the 20 prior CVEs. No fresh all-severity report or independent review is recorded for this image. Keep financial activation disabled.
+
+**Live activity.** No wallet, original database, seller, model service or chain was used in this verification. The single historical settlement remains the only live payment.
+
 ## Original brief verification
 
 Implementation `ba62f1bd0180b2a3769abe265d50f8ac27ce854e` includes the fixes since `ae1be8e`. See the [requirements review](PHASE1_AUDIT.md#section-30-acceptance-record) for acceptance scope. Compare the full SHA of the published tree with the [Phase 1 workflow](https://github.com/suiee8/402x/actions/workflows/phase1.yml) before relying on hosted results.

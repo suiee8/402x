@@ -2,7 +2,7 @@
 
 ## Prerequisites
 
-Use Node 26.15.1, npm 11.21.3, Git, OpenSSL, Gitleaks and Docker with Compose v2 and Linux containers. Ollama runs inside Compose. OSV-Scanner and Trivy provide additional scans. Check [the tool pins](VERIFIED_DEPENDENCIES.md). Run npm from the repository root on the host. Windows PowerShell can use npm.cmd and the Git for Windows OpenSSL binary. Linux and macOS use a POSIX shell with OpenSSL on PATH. Native macOS rehearsal is outstanding.
+Use Node 26.15.1, npm 11.21.3, Git, OpenSSL, Gitleaks and Docker with Compose v2 and Linux containers. Ollama runs inside Compose. OSV-Scanner and Trivy provide additional scans. Check [the tool pins](VERIFIED_DEPENDENCIES.md). Run npm from the repository root on the host. Windows PowerShell can use npm.cmd and the Git for Windows OpenSSL binary. Linux and macOS use a POSIX shell with OpenSSL on PATH. The native macOS workflow uses Homebrew OpenSSL 3. To select it locally, run `export PATH="$(brew --prefix openssl@3)/bin:$PATH"`.
 
 ```sh
 node --version
@@ -54,7 +54,7 @@ Never type a key into a command, use a primary wallet, store a key in a project 
 
 ### Platform notes
 
-Run npm commands on the host. The CLI invokes Docker Compose for the seller, relays, model, inspector and payment service. On Windows use PowerShell and Docker Desktop in Linux container mode. On Linux use Docker Engine with Compose v2. On macOS use Linux containers with Docker Desktop and ensure OpenSSL with `req -addext` support is on PATH. The POSIX commands are shared. Native macOS execution has not been rehearsed here.
+Run npm commands on the host. The CLI invokes Docker Compose for the seller, relays, model, inspector and payment service. On Windows use PowerShell and Docker Desktop in Linux container mode. On Linux use Docker Engine with Compose v2. On macOS use Linux containers with Docker Desktop and ensure OpenSSL with `req -addext` support is on PATH. The POSIX commands are shared. The hosted macOS job runs the offline suite. Docker Desktop operation is separate.
 
 The [Base network settings](https://docs.base.org/get-started/connect-to-base) and [Circle testnet contract registry](https://developers.circle.com/stablecoins/usdc-contract-addresses) identify the network and token. Ordinary facilitator settlement requires no buyer-sent gas transaction. If a separately verified testnet operation ever requires gas, use only a free Base Sepolia test ETH faucet listed in [Base's funding guide](https://docs.base.org/get-started/get-funds). Do not buy or bridge assets.
 
@@ -69,7 +69,7 @@ The [Base network settings](https://docs.base.org/get-started/connect-to-base) a
 | `npm run buyer:dry-run`                                                                | Use the planner and either the inspector for discovery or the offline role for a completed purchase.                                                                  |
 | `npm run buyer:testnet`, `npm run test:e2e:testnet`                                    | Only a separately authorized testnet invocation can enter the payment container for a fresh purchase. The duplicate check uses only the offline role for cached data. |
 
-The seller, payments and model run in Linux containers on each supported host. Windows and Linux were exercised. A native macOS host was unavailable. On macOS choose Docker Desktop with Linux containers, use the POSIX commands, and check `openssl req -help` for `-addext`. A release checker on another host should use the offline suite. Do not copy the original wallet or start a replacement payment.
+The seller, payments and model run in Linux containers on each supported host. Linux CI exercises the shipping images. Native macOS CI uses simulated services. On macOS choose Docker Desktop with Linux containers, use the POSIX commands, and check `openssl req -help` for `-addext`. A release checker on another host should use the offline suite. Do not copy the original wallet or start a replacement payment.
 
 ## Troubleshooting
 

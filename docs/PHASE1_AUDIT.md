@@ -7,8 +7,8 @@
 ## Delivery summary
 
 - **PASS** for the Base Sepolia demo. The [original purchase](https://sepolia.basescan.org/tx/0xf1e57b21279c26e4f1cb07d8dbeb5ebfb43113ad7f4663b8539a7aa22efe44d9) settled 0.001 faucet USDC. The keyless recheck confirmed one settlement. The cached repeat returned the same receipt and charged zero. No real-money transfer occurred.
-- **PASS** for the offline suite with 337 tests, 95.96% line coverage and 97.87% branch coverage on Windows and isolated Linux. See [commands and results](TEST_RESULTS.md#original-brief-verification), [project structure](ARCHITECTURE.md), [versions and official sources](VERIFIED_DEPENDENCIES.md) and [security controls](SECURITY.md).
-- **BLOCKED** for native macOS verification and remediation of [20 runtime CVEs](TEST_RESULTS.md#security-scans) without fixed package versions in the scan. No high or critical findings were reported.
+- **PASS** for the offline suite with 338 tests on Windows, macOS and isolated Linux. Local Linux coverage reached 95.96% of lines and 97.87% of branches. See [commands and results](TEST_RESULTS.md#original-brief-verification), [project structure](ARCHITECTURE.md), [versions and official sources](VERIFIED_DEPENDENCIES.md) and [security controls](SECURITY.md).
+- **BLOCKED** for final closure of the [previous runtime findings](TEST_RESULTS.md#security-scans). The [replacement image checks](TEST_RESULTS.md#native-and-image-verification) establish package identity and function.
 - **NOT RUN** for another payment on this revision or an independent security review. **DISABLED** for mainnet. See [residual risks](THREAT_MODEL.md) and [future requirements](MAINNET_CHECKLIST.md).
 - Use the [exact commands for the existing installation](TESTNET_SETUP.md#existing-installation). Stop on any state mismatch. Never provision or fund a replacement to repeat this demonstration.
 
@@ -30,7 +30,7 @@
 
 The compiled CLI was exercised with isolated temporary configuration and simulated Docker and OpenSSL responses for setup, development import, certificate setup, wallet setup, sandbox start and shutdown, seller start, dry-run, buyer and the end-to-end command. These simulations check routing and output handling. They cannot attest to a new live payment. The current buyer and seller were also exercised with real local services and the original ledger in dry-run mode.
 
-Native macOS execution remains unverified on the Windows host. The original operator-authorized settlement predates the latest seller checks. A fresh transaction through this revision was deliberately excluded under the single-purchase restriction. The stricter facilitator responses were tested against controlled fixtures. Independent professional review and financial activation require separate human action. Mainnet execution is disabled.
+Native macOS verification covers the offline suite. The shipping images run in Linux CI. The original operator-authorized settlement predates the latest seller checks. A fresh transaction through this revision was deliberately excluded under the single-purchase restriction. The stricter facilitator responses were tested against controlled fixtures. Independent professional review and financial activation require separate human action. Mainnet execution is disabled.
 
 ## Section 30 acceptance record
 
@@ -47,9 +47,9 @@ The following ranges follow the original order within each category. The 12 func
 | Security 13–15    | PASS                         | Signatures excluded from audit events, integrity and accounting checks, active rejection of mainnet settings. See [audit implementation](../packages/audit/index.ts) and [failure tests](../tests/recovery/boundaries.test.ts).                   |
 | Engineering 1–8   | PASS                         | Clean locked install, exact pins, committed lockfile, build, strict types, lint, formatting and tests. See [verification results](TEST_RESULTS.md).                                                                                               |
 | Engineering 9     | PASS                         | Dependency, secret and runtime scans executed. Results are limited to the tested versions, database and severity scope.                                                                                                                           |
-| Engineering 10    | BLOCKED for full remediation | [Recorded all medium and low findings](TEST_RESULTS.md#security-scans). No fixed Debian 13 package versions were reported. Require remediation and independent review before financial activation.                                                |
+| Engineering 10    | BLOCKED for full remediation | Replaced the affected Debian packages. [Image review](TEST_RESULTS.md#native-and-image-verification) remains open before financial activation.                                                                                                    |
 | Engineering 11–12 | PASS                         | Reviewed executable paths for placeholders and financial TODOs. Simulations use isolated fixtures. No simulated capability is wired into the live CLI.                                                                                            |
-| Engineering 13    | PASS for command coverage    | All 33 requested npm scripts and the install command exist. See [command evidence](TEST_RESULTS.md#command-coverage). Native macOS execution is **BLOCKED** by host availability.                                                                 |
+| Engineering 13    | PASS for command coverage    | All 33 requested npm scripts and the install command exist. See [command evidence](TEST_RESULTS.md#command-coverage). Native macOS CI passed with simulated services.                                                                             |
 | Engineering 14    | PASS                         | [README](../README.md), configuration, setup, recovery, limitations and the [mainnet checklist](MAINNET_CHECKLIST.md) reviewed against the brief.                                                                                                 |
 
 ## Implementation choices

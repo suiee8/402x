@@ -51,8 +51,8 @@ The [section 30 record](PHASE1_AUDIT.md#section-30-acceptance-record) maps all 4
 
 ## Verification limits and later gates
 
-- [ ] **BLOCKED** for native macOS rehearsal on this Windows host.
-- [ ] **BLOCKED** for complete runtime package remediation pending upstream fixes. The high and critical severity check passed.
+- [x] Native macOS and Windows ran the [offline suite](TEST_RESULTS.md#native-and-image-verification) in GitHub Actions.
+- [ ] Review the replacement image against the prior findings. The previous severity results covered Debian only.
 - [ ] **NOT RUN** for human approval of a fresh payment on this revision. The prompt and ledger were exercised with simulated terminals. The completed weather purchase must stay cached.
 - [ ] **NOT RUN** for an independent security review. This and a further supervised rehearsal are [future activation requirements](MAINNET_CHECKLIST.md).
 

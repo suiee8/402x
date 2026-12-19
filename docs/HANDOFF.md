@@ -2,7 +2,13 @@
 
 ## Current checkpoint
 
-### Published checkpoint and completion score
+### Native verification and runtime replacement
+
+[GitHub Actions](https://github.com/suiee8/402x/actions/runs/50527121280) passed on `142f4526762f8f37669db7c26f66ca1ab4ec6f47` for macOS, Windows and Linux. The [338-test record](TEST_RESULTS.md#native-and-image-verification) covers the new TLS fixture and both shipping images. This closes engineering item 13 at the offline command coverage scope. The current score is **98/100** (40 of 41, rounded). Engineering item 10 remains open pending verification of the replacement against the earlier findings.
+
+The installed desktop services and stores were untouched. Before using the new runtime on the original machine, follow the [existing installation procedure](TESTNET_SETUP.md#existing-installation). Rebuild the image and check state before starting services. Never use setup as an upgrade. Mainnet remains disabled.
+
+### Earlier published checkpoint and completion score
 
 Local main and GitHub main matched `ab50e298c1e46ea9ec069bebadb4f4577d3f0f1d`. [Phase 1 CI](https://github.com/suiee8/402x/actions/runs/50500286658) passed on that SHA. A separate networkless Linux rerun of `npm run verify` passed all 337 tests in 22 files with 95.96% line and 97.87% branch coverage. Each four-worker exercise produced one reservation and no signatures. This review used no payment stores and made no live requests to the seller or chain.
 
