@@ -2,6 +2,12 @@
 
 ## Current checkpoint
 
+### Published checkpoint and completion score
+
+Local main and GitHub main matched `ab50e298c1e46ea9ec069bebadb4f4577d3f0f1d`. [Phase 1 CI](https://github.com/suiee8/402x/actions/runs/50500286658) passed on that SHA. A separate networkless Linux rerun of `npm run verify` passed all 337 tests in 22 files with 95.96% line and 97.87% branch coverage. Each four-worker exercise produced one reservation and no signatures. This review used no payment stores and made no live requests to the seller or chain.
+
+**95/100 for Phase 1** using equal weights for the [41 acceptance items](PHASE1_AUDIT.md#section-30-acceptance-record). The score counts all 12 functional items, 15 security items and 12 of 14 engineering items. It withholds credit for full runtime remediation (engineering item 10) and counts command verification (item 13) as partial until native macOS is exercised. The [recorded scan](TEST_RESULTS.md#security-scans) lists 20 unique runtime CVEs without fixes at scan time. Mainnet remains disabled.
+
 ### Verification against the supplied brief on 2026-12-19
 
 Implementation `ba62f1bd0180b2a3769abe265d50f8ac27ce854e` rejects ambiguous HTTP replies, applies a shared receipt deadline through nonce verification and checks that completed purchases keep their original receipt through model preload and offline cache reads. It also centralizes the testnet settings and adds distinct-purchase contention and seller egress checks. The [original prompt review](PHASE1_AUDIT.md) covers all 32 sections. The [verification record](TEST_RESULTS.md#original-brief-verification) gives the 337 tests, coverage and scanner evidence. Check the full published SHA against [GitHub Actions](https://github.com/suiee8/402x/actions/workflows/phase1.yml) on resumption.
