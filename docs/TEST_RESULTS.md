@@ -33,3 +33,5 @@ The full doctor check previously passed. Its latest attempt timed out during con
 ## Scope
 
 Native macOS setup, independent review, a new interactive approval and fresh wallet creation were not run in this follow-up. The original installation is retained. Offline simulations exercise failure paths without moving funds. No real-money transaction occurred.
+
+The final cached dry run returned CACHE_HIT with the original receipt and zero charge. Audit integrity passed at 19 events, with no unresolved payment or pending approval. Services were stopped with volumes preserved. Trivy reported zero high or critical findings using its cached database. [Hosted verification for d59e3f2](https://github.com/suiee8/402x/actions/runs/50487257452) was in progress at handoff.
