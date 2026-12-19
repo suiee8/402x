@@ -4,6 +4,8 @@ A local x402 v2 buyer and seller for Base Sepolia. The demo buys a fixed Mumbai 
 
 > **Not audited. Use only a dedicated, low-balance testnet wallet. Keep mainnet disabled.**
 
+The [live Base Sepolia test](https://sepolia.basescan.org/tx/0xf1e57b21279c26e4f1cb07d8dbeb5ebfb43113ad7f4663b8539a7aa22efe44d9) settled 0.001 test USDC on 2026-12-19. The duplicate returned the cached report with no extra payment. On the original machine, follow the resume path below and use dry-run for the report.
+
 Read [the handoff](docs/HANDOFF.md) for the last verified state and the specific work to resume. [Dependency verification](docs/VERIFIED_DEPENDENCIES.md) records the upstream references and versions.
 
 Use Node 26.15.1 and npm 11.21.3. To check the workspace without signing, run:

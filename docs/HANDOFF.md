@@ -1,31 +1,40 @@
-# 402x Phase 1 checkpoint
+# 402x Phase 1 handoff
 
-This Windows checkout uses the original x402-phase1 Docker volumes. Phase 1 is still under development. Mainnet stays disabled.
+## Live test completed on 2026-12-19
 
-## 2026-12-19 preflight checkpoint
+The original machine completed the x402 v2 exact purchase of weather-demo-v1 on Base Sepolia, eip155:84532. **Do not pay again.** The local configuration is back in dry-run mode, with live tests, mainnet and external LLMs disabled. No credentials or runtime state are in this repository.
 
-- The pinned 1.5B model took 151 seconds to load and also timed out during inference under Windows memory pressure. The ledger remained empty. The operator now preloads the model before starting the task deadline. Authorizations are still limited to 60 seconds.
-- Local public configuration now selects qwen2.5:0.5b explicitly. The 398 MB model passed the manifest and layer checks. No automatic model fallback is enabled. Type checking, build, lint and 225 offline tests passed. Both wallet balances were read at Base Sepolia block 73780398, with 20 test USDC for the buyer and zero for the seller.
+[View the public Base Sepolia receipt](https://sepolia.basescan.org/tx/0xf1e57b21279c26e4f1cb07d8dbeb5ebfb43113ad7f4663b8539a7aa22efe44d9)
 
-- Recovered the original buyer and seller identities. Both match the local public configuration. The buyer ledger had one valid initialization record, no outstanding authorization and zero exposure. The seller journal was empty.
-- Reverified all model layers. The pinned Ollama image lists Qwen 2.5 1.5B after setup creates the required manifests-v2 directory before mounting the store read-only. Compose restrictions and live inspector/planner isolation probes passed.
-- A clean install, TypeScript checks, compilation and 220 offline tests passed. These include races between SQLite connections, restart recovery, network restrictions and receipt validation. The lock check verified 272 registry integrity pins and the local CycloneDX report was generated.
-- No payment was made during this checkpoint. Run the doctor, dry run and model checks before the live test. Always inspect the current ledger first.
+| Evidence          | Observed result                                                                                            |
+| ----------------- | ---------------------------------------------------------------------------------------------------------- |
+| Transaction       | 0xf1e57b21279c26e4f1cb07d8dbeb5ebfb43113ad7f4663b8539a7aa22efe44d9                                         |
+| Block             | 73782995 at 2026-12-19 11:07:47 UTC, successful                                                            |
+| Token and method  | Base Sepolia USDC, 0x036CbD53842c5426634e7929541eC2318f3dCF7e, EIP-3009                                    |
+| Price             | 1,000 atomic units, equal to 0.001 test USDC                                                               |
+| Buyer and seller  | 20 to 19.999 and 0 to 0.001 test USDC respectively                                                         |
+| Buyer audit       | One SIGNED, one SUBMITTING and one SETTLED, 16 events at the first post-test audit                         |
+| Seller journal    | One SETTLED row with the same transaction and amount                                                       |
+| Repeat            | CACHE_HIT with the same transaction, zero further spend                                                    |
+| Ledger            | COMPLETED, no unresolved authorization, no pending approval, 99,000 atomic units remaining on that UTC day |
+| Delivered example | Mumbai, 29 °C, 72% humidity, partly cloudy                                                                 |
 
-## Verified before the handoff
+The receipt check matched the token contract, buyer, recipient, amount, authorization nonce, successful transaction, canonical block and consumed nonce. A separate read at block 73783279 returned 285 confirmations and the final balances. The public Base RPC is a trust dependency. No real funds were used.
 
-- Reviewed the x402 2.34.0 SDK and confirmed v2 exact support for Base Sepolia on the public facilitator.
-- The isolated seller and the restricted relays started. The keyless inspector fetched a genuine HTTPS 402 and checked the live USDC contract and buyer balance.
-- Circle funded the dedicated test wallet with 20 test USDC. The last observed ledger was idle, with zero exposure and no recorded purchase. No live buyer settlement was verified.
-- Clean npm installation, strict type checking, compilation and all 174 current offline tests passed in the 402x checkout. The HTTPS integration test drives both real SDKs with a controlled facilitator and rejects replay.
-- Earlier npm, package signature, OSV and base container checks passed. Repeat scans for the final application.
+## Safely resume on the original machine
 
-## Resume here
+1. Use the latest main branch of [suiee8/402x](https://github.com/suiee8/402x) and the same Docker engine. The ignored .env, x402-phase1 vault, offline receiver, trust material, models, buyer ledger and seller journal stay local. Never remove or reset those volumes. A different seat or clone does not restore them.
+2. Follow [the README](../README.md) with Node 26.15.1 and npm 11.21.3. Check the named volumes, build and run npm run config:validate, npm run payments:status and npm run audit:verify. Expect dry-run, mainnet false and the completed transaction above. Stop on missing or inconsistent state.
+3. With the original volumes, npm run sandbox:up starts the services. Run npm run sandbox:test, npm run doctor and npm run payments:verify. The latter uses the keyless inspector. Run npm run buyer:dry-run for a cached report. Cache reads append audit events. The daily budget resets at UTC midnight while the purchase remains complete.
+4. No new faucet funding, approval, signing or live opt-in is needed. If an unexpected unresolved authorization appears, stop spending and follow the incident procedure in the README. Do not retry payment.
 
-1. Open this checkout in Codex under the intended ChatGPT Business workspace. Read AGENTS.md and docs/PROGRESS.md.
-2. Re-run the offline checks after edits. Follow up on the test directories, isolation check, lockfile validation, SBOM commands, CI and user documentation in the original build prompt. Several scripts in package.json already name tools or test groups whose implementation still needs completion.
-3. On the same Windows machine, start Docker Desktop and inspect the existing x402-phase1 volumes. The ignored .env in this Windows checkout was initialized from the verified public dry-run configuration. Use setup to recover the public addresses if needed. Keep .env out of Git.
-4. Check the downloaded Ollama image and model, verify the pinned local model and complete the no-signing walkthrough. Recheck audit integrity, unresolved authorizations, caps and restricted egress.
-5. Run one authorized live Base Sepolia purchase only after those gates pass. Verify the chain receipt and repeat the immutable resource request to show it returns the cached result. Update this handoff with sanitized test evidence and the public transaction link.
+## What passed
 
-Git preserves code, commits and this handoff across seats. The previous task conversation, uncommitted work and local payment state are separate. Keep the original machine for the existing funded wallet and transaction ledger. Every new Codex task should start from the latest pushed commit and this file.
+- Clean npm ci with lifecycle scripts disabled, lockfile integrity checks, type checking, build, lint and 225 offline tests across ten files. These include simulated HTTPS settlement, replay and injection attempts, caps, kill switch, malformed receipts, unsafe DNS answers, concurrent reservations and crash recovery.
+- Model setup verified both pinned manifests and layers. The 1.5B model timed out on this host. Local .env selects qwen2.5:0.5b explicitly. Preloading happens before the task deadline. The read-only model store requires manifests-v2 to exist and Ollama pruning to be disabled.
+- Live sandbox isolation probes, wallet and recipient identity, public facilitator support, unsigned HTTPS 402, exact-price dry run and local summarization passed before signing. The live test used one process-scoped opt-in. Post-test inspection confirmed dry-run and mainnet false.
+- npm audit returned zero vulnerabilities, 246 registry signatures and 92 attestations verified. OSV reported no issues. Gitleaks Git history and staged scans passed. Trivy reported no high or critical findings in the application runtime image. A local CycloneDX report was generated in the ignored artifacts directory.
+
+## Remaining scope
+
+The demonstration is complete. See [PROGRESS.md](PROGRESS.md) for further hardening. This project has not been independently audited. Mainnet remains disabled and outside the executable profiles.
