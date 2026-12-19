@@ -2,6 +2,12 @@
 
 ## Current checkpoint
 
+### Historical runtime review
+
+[Run 50528043158](https://github.com/suiee8/402x/actions/runs/50528043158) passed on `1658cf19791d32b681539415ec12c28ce5869f00` with a remediation warning. The [20-record review](TEST_RESULTS.md#review-of-the-20-historical-findings) confirms two patches and one version exclusion. Five records are contested and 12 have no matching Wolfi disposition. The three image inventories matched. No newer supported library revisions were available in the checked index. No runtime version changed in this review.
+
+The score remains **98/100**. Keep engineering item 10 open and mainnet disabled. On resumption, check the job summary for the exact pushed SHA. Any vendor record change needs review before updating the [evidence checks](../infra/ci/patch-record.mjs). No original wallet, ledger, journal or payment service was used.
+
 ### Native verification and runtime replacement
 
 [GitHub Actions](https://github.com/suiee8/402x/actions/runs/50527121280) passed on `142f4526762f8f37669db7c26f66ca1ab4ec6f47` for macOS, Windows and Linux. The [338-test record](TEST_RESULTS.md#native-and-image-verification) covers the new TLS fixture and both shipping images. This closes engineering item 13 at the offline command coverage scope. The current score is **98/100** (40 of 41, rounded). Engineering item 10 remains open pending verification of the replacement against the earlier findings.

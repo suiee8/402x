@@ -2,6 +2,21 @@
 
 2026-12-19 · Base Sepolia only · Mainnet DISABLED
 
+## Review of the 20 historical findings
+
+The [workflow](../.github/workflows/phase1.yml) reads the installed packages and embedded OpenSSL version from the runtime, bootstrap and downloader images without network access. A separate host step checks [Wolfi package records](https://packages.wolfi.dev/os/security.json) and the two OpenSSL CVE records against the [original list](#security-scans). The job summary shows one row per ID. Success means the recorded evidence matched. The workflow warns while findings need review and fails on changes to the reviewed package versions or vendor dispositions.
+
+| Evidence                    | Count | Records                                                                                                                                                                                             |
+| --------------------------- | ----: | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Patched                     |     2 | CVE-2026-146838 in glibc 2.44-r34, installed r38. [CVE-2026-95690](https://cveawg.mitre.org/api/cve/CVE-2026-95690) in OpenSSL 3.5.10, embedded in Node.                                            |
+| Outside the affected ranges |     1 | [CVE-2026-121481](https://cveawg.mitre.org/api/cve/CVE-2026-121481) lists two OpenSSL 4.x ranges.                                                                                                   |
+| Contested                   |     5 | [Wolfi determinations](https://github.com/wolfi-dev/advisories/blob/main/glibc.advisories.yaml) for CVE-2010-4756 and CVE-2019-1010022 through CVE-2019-1010025. These are not patch confirmations. |
+| Review required             |    12 | All seven GCC records plus CVE-2018-20796, CVE-2019-9192, CVE-2026-145112, CVE-2026-146837 and CVE-2026-148716. No corresponding fix or exclusion was recorded for these Wolfi source packages.     |
+
+The package index offered no newer revisions of glibc 2.44 or the GCC 16.2.0 libraries at review time. Debian release numbers cannot establish Wolfi patch status. Missing evidence does not establish that a package is affected. Require package-specific evidence for the open entries and review the contested determinations before closing engineering item 10. The [mainnet checklist](MAINNET_CHECKLIST.md#security) still requires a fresh all-severity report and independent review.
+
+The separate local Linux suite passed 338 tests. Disposable input checks rejected a mismatched image inventory, OpenSSL 3.5.9 and glibc 2.44-r32. No payment state was used.
+
 ## Native and image verification
 
 [Hosted run 50527121280](https://github.com/suiee8/402x/actions/runs/50527121280) passed on `142f4526762f8f37669db7c26f66ca1ab4ec6f47`. Windows and macOS ran the native suite. Linux ran the networkless suite, then built the bootstrap and application images. The separate local Linux run passed 338 tests in 22 files, with 95.96% line and 97.87% branch coverage. Each compiled four-worker case created one reservation and zero signatures.
