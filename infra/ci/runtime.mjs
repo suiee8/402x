@@ -35,4 +35,7 @@ createSecureContext({ minVersion: 'TLSv1.3' });
 const db = new DatabaseSync(':memory:');
 assert.equal(db.prepare('SELECT 1 AS result').get().result, 1);
 db.close();
-console.log(process.version, process.versions.openssl, inventory);
+assert.equal(process.versions.openssl, '3.5.10');
+console.log(
+  JSON.stringify({ node: process.version, openssl: process.versions.openssl, inventory }),
+);

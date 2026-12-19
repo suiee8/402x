@@ -82,6 +82,7 @@ jobs:
       - name: Run build and tests without networking or host mounts
         run: sh infra/ci/verify.sh
       - name: Build and exercise the shipping images without payment stores
+        shell: bash
         run: |
           id=$(docker create --network none --cap-drop ALL --security-opt no-new-privileges phase1-check:local npm run build)
           docker start -a "$id"
@@ -89,8 +90,9 @@ jobs:
           docker rm "$id"
           docker build -f infra/containers/Dockerfile --target bootstrap -t x402-phase1-bootstrap:local .
           docker build -f infra/containers/Dockerfile -t x402-phase1-runtime:local .
-          for image in x402-phase1-bootstrap:local x402-phase1-runtime:local; do
-            docker run --rm -i --network none --read-only --cap-drop ALL --security-opt no-new-privileges "$image" --input-type=module - < infra/ci/runtime.mjs
+          docker build -f infra/containers/Dockerfile --target node-only -t x402-phase1-downloader:local .
+          for role in bootstrap runtime downloader; do
+            docker run --rm -i --network none --read-only --cap-drop ALL --security-opt no-new-privileges "x402-phase1-$role:local" --input-type=module - < infra/ci/runtime.mjs | tee "$RUNNER_TEMP/$role.json"
           done
           docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
             --tmpfs /tmp:rw,noexec,nosuid,nodev,size=16m,uid=65532 \
@@ -98,3 +100,15 @@ jobs:
             -v "$PWD/.env.example:/app/.env.example:ro" \
             x402-phase1-runtime:local scripts/check-workers.mjs
           node scripts/check-relays.mjs
+      - name: Recheck the 20 historical findings against vendor patch records
+        shell: bash
+        run: |
+          set -euo pipefail
+          fetch_record() {
+            curl -fsSL --proto '=https' --proto-redir '=https' --max-time 60 --retry 3 "$1" -o "$RUNNER_TEMP/$2.json"
+          }
+          fetch_record https://packages.wolfi.dev/os/security.json wolfi
+          for id in CVE-2026-95690 CVE-2026-121481; do
+            fetch_record "https://cveawg.mitre.org/api/cve/$id" "$id"
+          done
+          node infra/ci/patch-record.mjs "$RUNNER_TEMP" >> "$GITHUB_STEP_SUMMARY"
