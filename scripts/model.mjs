@@ -3,8 +3,13 @@ import { spawnSync } from 'node:child_process';
 import { parseEnv } from 'node:util';
 const model = parseEnv(readFileSync('.env', 'utf8')).OLLAMA_MODEL;
 if (!['qwen2.5:1.5b', 'qwen2.5:0.5b'].includes(model)) throw new Error('UNAPPROVED_MODEL');
-const image =
-  'gcr.io/distroless/nodejs26-debian13:nonroot@sha256:1999add58ac3e8267655ac284abb7a518edd4bc39c2d41fa77beb50844421661';
+const image = 'x402-phase1-downloader:local';
+const build = spawnSync(
+  'docker',
+  ['build', '-f', 'infra/containers/Dockerfile', '--target', 'node-only', '-t', image, '.'],
+  { stdio: 'inherit', windowsHide: true },
+);
+if (build.status !== 0) process.exit(1);
 // Pre-populate the model volume through a non-root directory in the approved bootstrap image.
 const init = spawnSync(
   'docker',

@@ -1,0 +1,38 @@
+// Read the installed package database inside the actual read-only image.
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
+import { createSecureContext, rootCertificates } from 'node:tls';
+
+assert.equal(process.getuid(), 65532);
+assert.equal(process.getgid(), 65532);
+assert.equal(process.version, 'v26.15.1');
+for (const path of ['/bin/sh', '/sbin/apk', '/usr/bin/npm', '/var/lib/dpkg/status', '/app/.env']) {
+  assert(!existsSync(path), path);
+}
+const inventory = readFileSync('/lib/apk/db/installed', 'utf8')
+  .trim()
+  .split(/\n\n+/)
+  .map((item) =>
+    item
+      .match(/^P:(.+)\nV:(.+)$/m)
+      .slice(1)
+      .join('='),
+  )
+  .sort();
+assert.deepEqual(inventory, [
+  'ca-certificates-bundle=20261118-r0',
+  'glibc-2.44-locale-posix=2.44-r38',
+  'glibc-2.44=2.44-r38',
+  'ld-linux-2.44=2.44-r38',
+  'libatomic=16.2.0-r5',
+  'libgcc=16.2.0-r5',
+  'libstdc++=16.2.0-r5',
+  'wolfi-baselayout=20230201-r31',
+]);
+assert(rootCertificates.length > 0);
+createSecureContext({ minVersion: 'TLSv1.3' });
+const db = new DatabaseSync(':memory:');
+assert.equal(db.prepare('SELECT 1 AS result').get().result, 1);
+db.close();
+console.log(process.version, process.versions.openssl, inventory);

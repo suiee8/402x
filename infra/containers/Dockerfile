@@ -3,7 +3,22 @@ WORKDIR /app
 COPY package.json package-lock.json .npmrc ./
 RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund && mkdir -p /empty && touch /empty/.volume
 
-FROM gcr.io/distroless/nodejs26-debian13:nonroot@sha256:1999add58ac3e8267655ac284abb7a518edd4bc39c2d41fa77beb50844421661 AS sandbox
+FROM cgr.dev/chainguard/glibc-dynamic@sha256:b5a44dcc898ff8303843118ace1c0ff7be53b260915e3fae8a38112528de4c22 AS libraries
+FROM cgr.dev/chainguard/wolfi-base@sha256:08fde33c72c0d405d41a7176291e445d12572ce9adc8fe494aa0be6e92f826a5 AS assemble
+# Keep the signed package database with the libraries. Only the build stage has apk.
+COPY --from=libraries / /rootfs/
+RUN apk --root /rootfs --keys-dir /etc/apk/keys --repositories-file /etc/apk/repositories \
+    --no-cache --no-scripts add libatomic=16.2.0-r5
+
+FROM scratch AS node-only
+COPY --from=assemble /rootfs/ /
+COPY --from=deps /usr/local/bin/node /nodejs/bin/node
+COPY --from=deps /usr/local/LICENSE /nodejs/LICENSE
+ENTRYPOINT ["/nodejs/bin/node"]
+USER 65532:65532
+RUN --network=none ["/nodejs/bin/node", "--version"]
+
+FROM node-only AS sandbox
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY --from=deps /app/package.json ./
@@ -15,7 +30,6 @@ COPY --from=deps --chown=65532:65532 /empty /trust
 COPY --from=deps --chown=65532:65532 /empty /rpc
 COPY --from=deps --chown=65532:65532 /empty /facilitator
 COPY --from=deps --chown=65532:65532 /empty /seller
-USER 65532:65532
 
 FROM sandbox AS bootstrap
 COPY infra/containers/bootstrap.mjs infra/containers/dev-key.mjs ./

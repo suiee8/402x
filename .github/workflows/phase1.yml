@@ -14,6 +14,36 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  native:
+    name: Native verification (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-2025]
+    env:
+      EXECUTION_MODE: dry-run
+      ENABLE_MAINNET: 'false'
+      ENABLE_LIVE_TESTNET_TESTS: 'false'
+      ENABLE_EXTERNAL_LLM: 'false'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: Verify pinned tools and install locked dependencies
+        shell: bash
+        run: |
+          test "$(node -v)" = v26.15.1
+          test "$(npm -v)" = 11.21.3
+          node scripts/check-lock.mjs
+          npm ci --ignore-scripts
+      - run: npm run verify
+
   offline:
     name: Secrets and offline verification
     timeout-minutes: 12
@@ -48,3 +78,20 @@ jobs:
         run: docker build --file infra/ci/Dockerfile --tag phase1-check:local .
       - name: Run build and tests without networking or host mounts
         run: sh infra/ci/verify.sh
+      - name: Build and exercise the shipping images without payment stores
+        run: |
+          id=$(docker create --network none --cap-drop ALL --security-opt no-new-privileges phase1-check:local npm run build)
+          docker start -a "$id"
+          docker cp "$id:/app/dist" ./dist
+          docker rm "$id"
+          docker build -f infra/containers/Dockerfile --target bootstrap -t x402-phase1-bootstrap:local .
+          docker build -f infra/containers/Dockerfile -t x402-phase1-runtime:local .
+          for image in x402-phase1-bootstrap:local x402-phase1-runtime:local; do
+            docker run --rm -i --network none --read-only --cap-drop ALL --security-opt no-new-privileges "$image" --input-type=module - < infra/ci/runtime.mjs
+          done
+          docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
+            --tmpfs /tmp:rw,noexec,nosuid,nodev,size=16m,uid=65532 \
+            -v "$PWD/scripts/check-workers.mjs:/app/scripts/check-workers.mjs:ro" \
+            -v "$PWD/.env.example:/app/.env.example:ro" \
+            x402-phase1-runtime:local scripts/check-workers.mjs
+          node scripts/check-relays.mjs
