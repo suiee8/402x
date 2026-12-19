@@ -2,12 +2,13 @@ import { lookup } from 'node:dns/promises';
 import { createServer, connect } from 'node:net';
 import { chmodSync } from 'node:fs';
 import { clearSocket, safeAddress } from '../../packages/network/index.js';
+import { FACILITATOR, RPC } from '../../packages/config/index.js';
 import { check } from '../../packages/shared/index.js';
 
 // Destination is fixed by the service, never taken from transmitted bytes.
 // Forward opaque TCP only. TLS authenticates the origin end-to-end inside the caller.
 export function relay(role: 'rpc' | 'facilitator') {
-  const host = role === 'rpc' ? 'sepolia.base.org' : 'x402.org';
+  const host = new URL(role === 'rpc' ? RPC : FACILITATOR).hostname;
   const path = '/' + role + '/upstream.sock';
   clearSocket(path);
   const server = createServer(async (inbound) => {

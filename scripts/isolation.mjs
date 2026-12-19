@@ -100,4 +100,5 @@ s.on('error', (e) => { check.equal(e.code, 'ENETUNREACH'); console.log('true'); 
 for (const role of ['inspector', 'planner']) {
   assert.equal(command(['run', '--rm', '--no-deps', '-T', role, '-e', probe]), true);
 }
-console.log('Compose restrictions and inspector/planner network isolation verified.');
+assert.equal(command(['exec', '-T', 'seller', '/nodejs/bin/node', '-e', probe]), true);
+console.log('Compose restrictions and inspector/planner/seller network isolation verified.');

@@ -21,15 +21,17 @@ const policy = config({
   APPROVAL_ABOVE_ATOMIC: '1000',
 });
 
-if (isMainThread) {
+async function exercise(distinct) {
   const dir = mkdtempSync(join(tmpdir(), '402x-workers-'));
   const file = join(dir, 'test.sqlite');
   const workers = [];
   try {
     new Ledger(file, policy, nowSec, true).close();
     const deadline = AbortSignal.timeout(30000);
-    const ready = Array.from({ length: 4 }, () => {
-      const w = new Worker(new URL(import.meta.url), { workerData: file, env: {} });
+    const ready = Array.from({ length: 4 }, (_, i) => {
+      // Synthetic identities exercise the shared budget without expanding the live registry.
+      const purchaseId = distinct ? String(i + 1).repeat(64) : policy.purchaseId;
+      const w = new Worker(new URL(import.meta.url), { workerData: { file, purchaseId }, env: {} });
       workers.push(w);
       return once(w, 'message', { signal: deadline });
     });
@@ -41,18 +43,23 @@ if (isMainThread) {
     const db = new Ledger(file, policy);
     try {
       assert.equal(db.status().remaining, '0');
-      assert.equal(db.state(), 'RESERVED');
+      assert.equal(db.state(), distinct ? null : 'RESERVED');
+      assert.equal(db.log().filter((entry) => entry.event === 'RESERVED').length, 1);
       assert.throws(() => db.authorization(), /NO_AUTHORIZATION/);
     } finally {
       db.close();
     }
-    console.log('Four workers shared one atomic reservation. No signing or submission.');
+    console.log('Four workers, one reservation, no signatures. Distinct identities:', distinct);
   } finally {
     await Promise.all(workers.map((w) => w.terminate()));
     rmSync(dir, { recursive: true, force: true });
   }
+}
+if (isMainThread) {
+  await exercise(false);
+  await exercise(true);
 } else {
-  const db = new Ledger(workerData, policy);
+  const db = new Ledger(workerData.file, { ...policy, purchaseId: workerData.purchaseId });
   try {
     parentPort.postMessage('ready');
     await once(parentPort, 'message');

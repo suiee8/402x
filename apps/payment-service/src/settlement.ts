@@ -13,7 +13,14 @@ import {
   type Hex,
 } from 'viem';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { CHAIN, DOMAIN, NETWORK, TOKEN, type Policy } from '../../../packages/config/index.js';
+import {
+  CHAIN,
+  DOMAIN,
+  NETWORK,
+  TOKEN,
+  MIN_CONFIRMATIONS,
+  type Policy,
+} from '../../../packages/config/index.js';
 import {
   check,
   accountAddress,
@@ -267,7 +274,7 @@ export class BaseReader implements ChainReader {
         const proof = verifyReceipt(raw, this.p, tx, nonce);
         check(proof.height >= start, 'STALE_RECEIPT');
         const head = await this.latest();
-        if (head.number >= proof.height + 1n) {
+        if (head.number >= proof.height + MIN_CONFIRMATIONS - 1n) {
           const mined = block.parse(
             await this.rpc('eth_getBlockByNumber', numberToHex(proof.height), false),
           );

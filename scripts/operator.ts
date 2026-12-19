@@ -7,7 +7,15 @@ import { formatUnits } from 'viem';
 import { z } from 'zod';
 import { executeTask } from '../apps/buyer/src/executor.js';
 import { DEMO_TASK, intent } from '../apps/buyer/src/controller.js';
-import { config, keys, NETWORK, TOKEN, PRICE, type Policy } from '../packages/config/index.js';
+import {
+  config,
+  keys,
+  NETWORK,
+  TOKEN,
+  PRICE,
+  EXPLORER,
+  type Policy,
+} from '../packages/config/index.js';
 import {
   check,
   GuardError,
@@ -323,7 +331,7 @@ async function main() {
     status: out.outcome,
     network: NETWORK,
     chargedThisRun: out.outcome === 'CONFIRMED' ? '0.001 test USDC' : '0',
-    receipt: 'https://sepolia.basescan.org/tx/' + out.tx,
+    receipt: EXPLORER + '/tx/' + out.tx,
     remainingTestUSDC: formatUnits(BigInt(out.remaining), 6),
   });
   if (initial) {

@@ -14,19 +14,22 @@ import {
 } from '../shared/index.js';
 
 export const CHAIN = 84532;
-export const NETWORK = 'eip155:84532' as const;
+export const NETWORK = `eip155:${CHAIN}` as const;
 // Circle's public Base Sepolia contract. This is the verifying contract, never a credential.
 export const USDC_CONTRACT = '0x036CbD53842c5426634e7929541eC2318f3dCF7e' as const;
 export const TOKEN = USDC_CONTRACT;
 export const RPC = 'https://sepolia.base.org';
 export const FACILITATOR = 'https://x402.org/facilitator';
+export const EXPLORER = 'https://sepolia.basescan.org';
+// Count the inclusion block as confirmation one. Require a later canonical head.
+export const MIN_CONFIRMATIONS = 2n;
 export const PRICE = 1000n;
-export const DOMAIN = {
+export const DOMAIN = Object.freeze({
   name: 'USDC',
   version: '2',
   chainId: CHAIN,
   verifyingContract: TOKEN,
-} as const;
+} as const);
 export const MODEL = 'qwen2.5:1.5b';
 export const SMALL_MODEL = 'qwen2.5:0.5b';
 export const approvedModel = z.enum([MODEL, SMALL_MODEL]);
@@ -82,7 +85,7 @@ const envSchema = z.strictObject({
   APP_ENV: z.literal('testnet'),
   EXECUTION_MODE: z.enum(['dry-run', 'testnet']),
   NETWORK: z.literal(NETWORK),
-  CHAIN_ID: z.literal('84532'),
+  CHAIN_ID: z.literal(`${CHAIN}`),
   BASE_RPC_URL: z.literal(RPC),
   X402_FACILITATOR_URL: z.literal(FACILITATOR),
   USDC_ADDRESS: z.literal(TOKEN),
