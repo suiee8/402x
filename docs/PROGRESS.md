@@ -53,7 +53,8 @@ The [section 30 record](PHASE1_AUDIT.md#section-30-acceptance-record) maps all 4
 
 - [x] Native macOS and Windows ran the [offline suite](TEST_RESULTS.md#native-and-image-verification) in GitHub Actions.
 - [x] Check all 20 historical IDs against the three image inventories and vendor evidence in GitHub Actions.
-- [ ] Resolve [12 outstanding package mappings and review five contested records](TEST_RESULTS.md#review-of-the-20-historical-findings). Financial activation remains blocked.
+- [x] Compare the [17 outstanding records](TEST_RESULTS.md#upstream-review-of-17-outstanding-records) with GNU source history and registry dispositions. Confirm two existing glibc fixes and classify a sixth dispute.
+- [ ] Obtain evidence for seven GCC and two glibc records. Independently review the six disputes before closing engineering item 10. Financial activation remains blocked.
 - [ ] **NOT RUN** for human approval of a fresh payment on this revision. The prompt and ledger were exercised with simulated terminals. The completed weather purchase must stay cached.
 - [ ] **NOT RUN** for an independent security review. This and a further supervised rehearsal are [future activation requirements](MAINNET_CHECKLIST.md).
 

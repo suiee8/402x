@@ -2,6 +2,12 @@
 
 ## Current checkpoint
 
+### GNU source and dispute review
+
+[Run 50529632604](https://github.com/suiee8/402x/actions/runs/50529632604) passed on `4d128dcf27bd00ac22e3dc42751fc3288314e179` with the expected remediation warning. The [17-record follow-up](TEST_RESULTS.md#upstream-review-of-17-outstanding-records) confirms two fixes in the existing glibc source and one additional registry dispute. Across 20 records, four are patched, one is outside the affected versions, six are disputed and nine still require evidence. The package pins and payment path did not change. Keep engineering item 10 open, the score at **98/100** and mainnet disabled.
+
+The [first hosted attempt](https://github.com/suiee8/402x/actions/runs/50529266203) failed during the evidence step. The public log did not identify the failed request. The revised check has a CVE registry fallback and identifies failed lookups. The local Linux suite passed 338 tests in 22 files. Two disposable negative checks rejected changed GCC and glibc source SHAs. No original payment state, live transaction or signing operation was used.
+
 ### Historical runtime review
 
 [Run 50528043158](https://github.com/suiee8/402x/actions/runs/50528043158) passed on `1658cf19791d32b681539415ec12c28ce5869f00` with a remediation warning. The [20-record review](TEST_RESULTS.md#review-of-the-20-historical-findings) confirms two patches and one version exclusion. Five records are contested and 12 have no matching Wolfi disposition. The three image inventories matched. No newer supported library revisions were available in the checked index. No runtime version changed in this review.

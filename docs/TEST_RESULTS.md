@@ -2,6 +2,44 @@
 
 2026-12-19 · Base Sepolia only · Mainnet DISABLED
 
+## Upstream review of 17 outstanding records
+
+The current count across all 20 records is **four patched, one outside the affected range, six disputed and nine open**. The [earlier package review](#review-of-the-20-historical-findings) documents the original three determinations. The evidence below covers the remaining 17. Financial activation stays blocked.
+
+The [image check](../infra/ci/runtime.mjs) reads the upstream source revision from each of six installed SPDX records in the bootstrap, runtime and downloader images. The [host check](../infra/ci/upstream.mjs) compares these revisions with GNU release history using the [GitLab merge base API](https://docs.gitlab.com/api/repositories/#get-merge-base). A fix is in the source history when its commit is the common ancestor returned for the fix and the installed source. A different result leaves a possible downstream backport unverified.
+
+### GNU C Library
+
+The glibc 2.44-r38 source is [ee48e27846ae](https://gitlab.com/gnutools/glibc/-/commit/ee48e27846ae649d15d995b2acd74449ee697138). The two confirmed fixes were already in the shipped source.
+
+For the seven records from 2010 to 2019, CI checks the issuing authority, publication state and dispute tag from the [CVE Program list](https://github.com/CVEProject/cvelistV5) with a registry API fallback. A dispute does not establish that a fix shipped.
+
+| Records                                   | Determination                                                                                                                                                                                                                                                                                                                    |
+| ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| CVE-2026-145112                           | [GNU advisory 0034](https://gitlab.com/gnutools/glibc/-/raw/master/advisories/GLIBC-SA-2026-0034) names [7a7432bf0631](https://gitlab.com/gnutools/glibc/-/commit/7a7432bf063144d8b581fb62b64bbb13daa12ddd) on the 2.44 branch. Ancestry confirmed.                                                                              |
+| CVE-2026-148716                           | [GNU advisory 0037](https://gitlab.com/gnutools/glibc/-/raw/master/advisories/GLIBC-SA-2026-0037) names [130a7a71ac16](https://gitlab.com/gnutools/glibc/-/commit/130a7a71ac164a3f1027acd4f0448eb77f903423). Ancestry confirmed.                                                                                                 |
+| CVE-2026-146837                           | [GNU advisory 0035](https://gitlab.com/gnutools/glibc/-/raw/master/advisories/GLIBC-SA-2026-0035) lists no fix commit. Open.                                                                                                                                                                                                     |
+| CVE-2018-20796                            | [MITRE record](https://cveawg.mitre.org/api/cve/CVE-2018-20796) and [GNU report 34141](https://debbugs.gnu.org/cgi/bugreport.cgi?bug=34141). No confirmed fix mapped to the installed revision. Open.                                                                                                                            |
+| CVE-2019-9192                             | The [MITRE record](https://cveawg.mitre.org/api/cve/CVE-2019-9192) explicitly marks this disputed. No patch credit.                                                                                                                                                                                                              |
+| CVE-2010-4756                             | [Wolfi](https://github.com/wolfi-dev/advisories/blob/main/glibc.advisories.yaml) contests the record. The [MITRE entry](https://cveawg.mitre.org/api/cve/CVE-2010-4756) lacks the disputed tag. Retain for independent review.                                                                                                   |
+| CVE-2019-1010022 through CVE-2019-1010025 | Wolfi contests all four. The CVE records for [22](https://cveawg.mitre.org/api/cve/CVE-2019-1010022), [23](https://cveawg.mitre.org/api/cve/CVE-2019-1010023), [24](https://cveawg.mitre.org/api/cve/CVE-2019-1010024) and [25](https://cveawg.mitre.org/api/cve/CVE-2019-1010025) also carry the disputed tag. No patch credit. |
+
+### GCC libraries
+
+All three GCC libraries reference the [GNU GCC 16.2.0 release](https://gitlab.com/gnutools/gcc/-/tags/releases/gcc-16.2.0) at `78d4ac73dd391005b895a6148cd9831e28e1208b`. The first column links the Debian tracker used to identify reference commits. The second links the GNU source history used to check inclusion. No Debian package verdict was applied to Wolfi. None of these exact commits is an ancestor of the source tag. Equivalent patches and component applicability still need vendor confirmation.
+
+| Record                                                                         | Reference commit                                                                                    | Comparison with shipped source |
+| ------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------- | ------------------------------ |
+| [CVE-2026-95619](https://security-tracker.debian.org/tracker/CVE-2026-95619)   | [`d6f4bc858383`](https://gitlab.com/gnutools/gcc/-/commit/d6f4bc858383e071b1a1e2b303f6622b614c37a1) | After release                  |
+| [CVE-2026-102010](https://security-tracker.debian.org/tracker/CVE-2026-102010) | [`4fcaf5b1154d`](https://gitlab.com/gnutools/gcc/-/commit/4fcaf5b1154d9cb929c5e47b509f59a801e94a5c) | After release                  |
+| [CVE-2026-114690](https://security-tracker.debian.org/tracker/CVE-2026-114690) | [`c1f32b67510f`](https://gitlab.com/gnutools/gcc/-/commit/c1f32b67510f6f9998deadaef5090b6663adb979) | Separate history               |
+| [CVE-2026-114691](https://security-tracker.debian.org/tracker/CVE-2026-114691) | [`2fd8866591b5`](https://gitlab.com/gnutools/gcc/-/commit/2fd8866591b5aea7098835f80ab7e176382175ae) | Separate history               |
+| [CVE-2026-115455](https://security-tracker.debian.org/tracker/CVE-2026-115455) | [`5d419c69ce2e`](https://gitlab.com/gnutools/gcc/-/commit/5d419c69ce2e6b86d7da75f18736904885674219) | Separate history               |
+| [CVE-2026-115456](https://security-tracker.debian.org/tracker/CVE-2026-115456) | [`f69969225a09`](https://gitlab.com/gnutools/gcc/-/commit/f69969225a091c2dc6c70f0cf2a43cca1ec25318) | After release                  |
+| [CVE-2026-125709](https://security-tracker.debian.org/tracker/CVE-2026-125709) | [`68b1b9056c70`](https://gitlab.com/gnutools/gcc/-/commit/68b1b9056c70acb31f2964963b51c480ff820602) | After release                  |
+
+The [Wolfi GCC](https://github.com/wolfi-dev/os/blob/main/gcc.yaml) and [glibc](https://github.com/wolfi-dev/os/blob/main/glibc-2.44.yaml) recipes matched the installed revisions at review time. No newer supported package was identified. Keep the release pins until a reviewed update is available.
+
 ## Review of the 20 historical findings
 
 The [workflow](../.github/workflows/phase1.yml) reads the installed packages and embedded OpenSSL version from the runtime, bootstrap and downloader images without network access. A separate host step checks [Wolfi package records](https://packages.wolfi.dev/os/security.json) and the two OpenSSL CVE records against the [original list](#security-scans). The job summary shows one row per ID. Success means the recorded evidence matched. The workflow warns while findings need review and fails on changes to the reviewed package versions or vendor dispositions.
