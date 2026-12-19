@@ -2,6 +2,12 @@
 
 ## Current checkpoint
 
+### Debian GCC 16 verification
+
+[Run 50532505198](https://github.com/suiee8/402x/actions/runs/50532505198) passed on `357c32c2833a94fd6071721e8105e933443ad9fd`, including the Debian testing comparison and historical evidence check. The [package and header record](TEST_RESULTS.md#debian-gcc-16-package-and-header-verification) explains why the tracker lists six GCC records as resolved and why the seventh has conflicting evidence. The local forky suite passed 338 tests. The local evidence check recovered from interrupted connections after adding bounded retries only to public metadata reads.
+
+No production library was replaced. The Debian development header contains the GCC 16 backport for CVE-2026-115455. This cannot establish inclusion in prebuilt Node. Neither glibc record has a confirmed applicable patch. Keep engineering item 10 open and mainnet disabled. Phase 1 remains **98/100**. No live payment, signing or access to original payment state occurred.
+
 ### Alternative runtime comparison
 
 [Run 50530997310](https://github.com/suiee8/402x/actions/runs/50530997310) passed on `d88f27609a824a4f9b6dcaedfaf94fa914534da0` with a remediation warning. The [comparison and dispute evidence](TEST_RESULTS.md#runtime-alternatives-and-six-disputes) covers Alpine, Debian, Ubuntu, Fedora and Wolfi. The native Windows and macOS jobs passed. The isolated Debian and Alpine jobs each ran the full suite. The separate Alpine runtime passed the worker and relay probes.

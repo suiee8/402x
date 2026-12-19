@@ -35,7 +35,7 @@ assert.deepEqual(sources, {
   glibc: 'ee48e27846ae649d15d995b2acd74449ee697138',
 });
 // Fetch only public release metadata on the host. Image checks have no network.
-function fetchText(url, alternate) {
+function fetchText(url, alternate, retries = 2) {
   try {
     return execFileSync(
       'curl',
@@ -45,6 +45,8 @@ function fetchText(url, alternate) {
         '=https',
         '--proto-redir',
         '=https',
+        '--connect-timeout',
+        '10',
         '--max-time',
         '35',
         '--retry',
@@ -54,6 +56,11 @@ function fetchText(url, alternate) {
       { encoding: 'utf8', timeout: 75000 },
     );
   } catch (error) {
+    // Start a fresh public GET after interrupted TLS or a partial transfer.
+    // Discard partial stdout. Never retry a certificate validation failure.
+    if (retries && [18, 35, 56].includes(error.status)) {
+      return fetchText(url, alternate, retries - 1);
+    }
     if (alternate) return fetchText(alternate);
     console.error('::error::Unable to read ' + decodeURIComponent(url));
     throw error;
