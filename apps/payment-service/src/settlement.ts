@@ -1,0 +1,135 @@
+import {x402HTTPClient} from '@x402/fetch';
+import {x402Client} from '@x402/core/client';
+import {isDeepStrictEqual} from 'node:util';
+import {z} from 'zod';
+import {hashDomain,numberToHex,pad,toEventSelector,encodeFunctionData,decodeFunctionResult,parseAbi,type Hex} from 'viem';
+import {setTimeout as sleep} from 'node:timers/promises';
+import {CHAIN,DOMAIN,NETWORK,TOKEN,type Policy} from '../../../packages/config/index.js';
+import {check,accountAddress,hash32,parseJson,readHeader,positiveAmount,GuardError,nowSec,type Clock} from '../../../packages/shared/index.js';
+import type {Transport,Reply} from '../../../packages/network/index.js';
+
+const settlement=z.strictObject({success:z.literal(true),network:z.literal(NETWORK),transaction:hash32,
+ payer:accountAddress.optional(),amount:positiveAmount.optional(),extensions:z.strictObject({}).optional(),extra:z.strictObject({}).optional()});
+export function settlementHash(reply:Reply,p:Policy){
+ const header=reply.headers['payment-response'];
+ check(reply.status===200 && header && !reply.headers['payment-required'],'SETTLEMENT_UNCONFIRMED');
+ const strict=readHeader(header);
+ const decoded=new x402HTTPClient(new x402Client()).getPaymentSettleResponse(key=>key.toUpperCase()==='PAYMENT-RESPONSE'?header:undefined);
+ check(isDeepStrictEqual(strict,decoded),'DECODER_MISMATCH');
+ const r=settlement.parse(strict);
+ check((!r.payer||r.payer===p.buyer) && (!r.amount||r.amount===p.price.toString()) && BigInt(r.transaction)!==0n,'RECEIPT_MISMATCH');
+ return r.transaction;
+}
+const abi=parseAbi([
+ 'function decimals() view returns(uint8)',
+ 'function name() view returns(string)',
+ 'function version() view returns(string)',
+ 'function balanceOf(address) view returns(uint256)',
+ 'function authorizationState(address,bytes32) view returns(bool)',
+ 'function DOMAIN_SEPARATOR() view returns(bytes32)'
+]);
+export const DOMAIN_HASH=hashDomain({domain:{...DOMAIN,chainId:BigInt(CHAIN)},types:{EIP712Domain:[
+ {name:'name',type:'string'},{name:'version',type:'string'},{name:'chainId',type:'uint256'},{name:'verifyingContract',type:'address'}
+]}});
+const quantity=z.string().regex(/^0x(?:0|[1-9a-fA-F][0-9a-fA-F]{0,63})$/).transform(s=>BigInt(s));
+const hex=z.templateLiteral(['0x',z.string().regex(/^(?:[0-9a-fA-F]{2})+$/)]);
+const evmLog=z.object({address:accountAddress,topics:z.array(hash32).max(4),data:z.string().max(16384),removed:z.literal(false).optional()});
+const receipt=z.object({
+  status:z.literal('0x1'),transactionHash:hash32,blockNumber:quantity,blockHash:hash32,logs:z.array(evmLog).max(128)
+});
+const block=z.object({number:quantity,hash:hash32,timestamp:quantity});
+export const TRANSFER=toEventSelector('Transfer(address,address,uint256)');
+export const USED=toEventSelector('AuthorizationUsed(address,bytes32)');
+function topic(hex:string){return hex.toLowerCase()}
+export function verifyReceipt(input:unknown,p:Policy,tx:Hex,nonce:Hex){
+ const record=receipt.parse(input);
+ check(record.transactionHash.toLowerCase()===tx.toLowerCase(),'WRONG_TRANSACTION');
+ const logs=record.logs.filter(l=>l.address===TOKEN);
+ const transfers=logs.filter(l=>l.topics[0]?.toLowerCase()===TRANSFER && l.topics[1]?.toLowerCase()===pad(p.buyer).toLowerCase());
+ const auth=logs.filter(l=>l.topics[0]?.toLowerCase()===USED && l.topics[1]?.toLowerCase()===pad(p.buyer).toLowerCase());
+ const transfer=transfers[0], used=auth[0];
+ check(transfers.length===1 && transfer && transfer.topics.length===3 &&
+  transfer.topics[2]?.toLowerCase()===pad(p.recipient).toLowerCase() &&
+  hash32.parse(transfer.data).toLowerCase()===numberToHex(p.price,{size:32}),'WRONG_TRANSFER');
+ check(auth.length===1 && used && used.topics.length===3 && used.data==='0x' &&
+  used.topics[2]?.toLowerCase()===topic(nonce),'WRONG_AUTHORIZATION');
+ return {height:record.blockNumber,hash:record.blockHash};
+}
+export interface ChainReader{
+ preflight():Promise<{balance:bigint;height:bigint}>;
+ unused(nonce:Hex):Promise<boolean>;
+ confirm(tx:Hex,nonce:Hex,start:bigint):Promise<number>;
+ find(nonce:Hex,start:bigint):Promise<Hex|null>;
+}
+type ReadMethod='eth_chainId'|'eth_getCode'|'eth_getBlockByNumber'|'eth_call'|'eth_getTransactionReceipt'|'eth_getLogs';
+export class BaseReader implements ChainReader{
+ private id=0;
+ private readonly net:Transport;
+ private readonly p:Policy;
+ private readonly clock:Clock;
+ constructor(net:Transport,p:Policy,clock:Clock=nowSec){ this.net=net;this.p=p;this.clock=clock; }
+ private async rpc(method:ReadMethod,...params:unknown[]){
+   const id=++this.id;
+   const r=await this.net('rpc',{payload:{jsonrpc:'2.0',id,method,params}});
+   check(r.status===200,'RPC_FAILURE');
+   const envelope=z.strictObject({jsonrpc:z.literal('2.0'),id:z.literal(id),result:z.unknown()}).parse(parseJson(r.body,262144));
+   check(envelope.result!==undefined,'MISSING_RPC_RESULT');
+   return envelope.result;
+ }
+ private async chain(){
+   check(quantity.parse(await this.rpc('eth_chainId'))===BigInt(CHAIN),'WRONG_CHAIN');
+ }
+ private async call(data:Hex){return hex.parse(await this.rpc('eth_call',{to:TOKEN,data},'latest'))}
+ private async latest(){
+   const b=block.parse(await this.rpc('eth_getBlockByNumber','latest',false));
+   check(Math.abs(this.clock()-Number(b.timestamp))<=30,'STALE_CHAIN');
+   return b;
+ }
+ async preflight(){
+  await this.chain();
+  const code=hex.parse(await this.rpc('eth_getCode',TOKEN,'latest'));
+  check(code.length>4,'NO_CONTRACT');
+  for(const [name,expected] of [['decimals',6],['name','USDC'],['version','2'],['DOMAIN_SEPARATOR',DOMAIN_HASH]] as const){
+   const bytes=await this.call(encodeFunctionData({abi,functionName:name}));
+   check(decodeFunctionResult({abi,functionName:name,data:bytes})===expected,'CONTRACT_METADATA');
+  }
+  const data=await this.call(encodeFunctionData({abi,functionName:'balanceOf',args:[this.p.buyer]}));
+  const balance=decodeFunctionResult({abi,functionName:'balanceOf',data});
+  const latest=await this.latest();
+  return {balance,height:latest.number};
+ }
+ async unused(nonce:Hex){
+  const data=await this.call(encodeFunctionData({abi,functionName:'authorizationState',args:[this.p.buyer,nonce]}));
+  return !decodeFunctionResult({abi,functionName:'authorizationState',data});
+ }
+ async confirm(tx:Hex,nonce:Hex,start:bigint){
+   await this.chain();
+   const end=this.clock()+40;
+   for(let n=0;n<10 && this.clock()<end;n++){
+    const raw=await this.rpc('eth_getTransactionReceipt',tx);
+    if(raw!==null){
+      const proof=verifyReceipt(raw,this.p,tx,nonce);
+      check(proof.height>=start,'STALE_RECEIPT');
+      const head=await this.latest();
+      if(head.number>=proof.height+1n){
+        const mined=block.parse(await this.rpc('eth_getBlockByNumber',numberToHex(proof.height),false));
+        check(mined.hash===proof.hash&&mined.number===proof.height&&mined.timestamp<=head.timestamp,'REORG');
+        check(!await this.unused(nonce),'UNCONSUMED_NONCE');
+        return Number(mined.timestamp);
+      }
+    }
+    if(n<9)await sleep(1500);
+   }
+   throw new GuardError('CONFIRMATION_TIMEOUT');
+ }
+ async find(nonce:Hex,start:bigint){
+  await this.chain();
+  const head=await this.latest();
+  check(head.number>=start,'STALE_CHAIN');
+  const upper=head.number<start+1000n?head.number:start+1000n;
+  const logs=z.array(z.object({transactionHash:hash32})).max(1).parse(await this.rpc('eth_getLogs',{
+   address:TOKEN,topics:[USED,pad(this.p.buyer),nonce],fromBlock:numberToHex(start),toBlock:numberToHex(upper)
+  }));
+  return logs[0]?.transactionHash??null;
+ }
+}

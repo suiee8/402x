@@ -27,7 +27,7 @@ export function typed(value:unknown,p:Policy,now:number){
  check(m.validBefore>BigInt(now+6) && m.validBefore<=BigInt(now+60) && BigInt(m.nonce)!==0n,'INVALID_WINDOW_OR_NONCE');
  return {domain:DOMAIN,types,primaryType,message:m} as const;
 }
-export type Wallet=Pick<ReturnType<typeof privateKeyToAccount>,'address'|'signTypedData'>;
+export type Wallet={address:Hex;signTypedData:(data:ReturnType<typeof typed>)=>Promise<Hex>};
 export function loadWallet(p:Policy,env=process.env):Wallet{
  check(p.mode==='testnet','DRY_RUN');
  check(!env.BUYER_PRIVATE_KEY && env.WALLET_SECRET_FILE==='/vault/buyer.key','UNSAFE_SECRET_SOURCE');

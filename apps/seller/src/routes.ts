@@ -52,7 +52,9 @@ export async function sellerApp(p:Policy,net:Transport,journal:SellerJournal){
    if(!req.headers['payment-signature']){res.status(403).json({error:'payment_missing'});return}
    res.json(dataset);
  });
- const sanitize:ErrorRequestHandler=(_e,_req,res,_next)=>{
+ const sanitize:ErrorRequestHandler=(_e,_req,res,next)=>{
+   // Express uses the fourth parameter to recognize error middleware.
+   void next;
    if(!res.headersSent)res.status(503).json({error:'service_unavailable'});
    else res.destroy();
  };

@@ -1,0 +1,119 @@
+// Trusted local CLI. Container roles exchange typed JSON through separate stdin/stdout pipes.
+import {spawnSync} from 'node:child_process';
+import {readFileSync} from 'node:fs';
+import {parseEnv} from 'node:util';
+import {createInterface} from 'node:readline/promises';
+import {formatUnits} from 'viem';
+import {z} from 'zod';
+import {executeTask} from '../apps/buyer/src/executor.js';
+import {DEMO_TASK} from '../apps/buyer/src/controller.js';
+import {config,keys,NETWORK,TOKEN,PRICE} from '../packages/config/index.js';
+import {check,GuardError,parseJson,reason,ENDPOINT,ID,taskSchema,hash32} from '../packages/shared/index.js';
+
+const op=process.argv[2];
+const raw=()=>readFileSync('.env','utf8');
+const app='dist/apps/payment-service/src/main.js';
+const ai='dist/apps/planner/src/main.js';
+const file='infra/compose.yaml';
+const compose=['compose','--env-file','.env','-f',file];
+const output=(data:unknown)=>console.log(JSON.stringify(data,null,2));
+const approval=z.object({approval:z.object({binding:ID,task:taskSchema,expires:z.number(),authorized:z.boolean()})});
+const before=z.object({balance:z.string().regex(/^\d+$/),status:z.object({state:z.string().nullable()})});
+const proof=z.object({tx:hash32,signed:z.literal(1),submitted:z.literal(1),settled:z.literal(1),confirmed:z.literal(true)});
+const ops=new Set(['status','verify','log','stop','resume','cancel','init','approve']);
+export function publicConfig(content:string,env:NodeJS.ProcessEnv,forceDry=false){
+ const parsed=parseEnv(content);
+ const seen=new Set<string>();
+ for(const line of content.split(/\r?\n/)){
+  if(!line.trim()||line.trim().startsWith('#')) continue;
+  const key=/^([A-Z_0-9]+)=/.exec(line)?.[1];
+  check(key && keys.includes(key) && !seen.has(key),'INVALID_ENV');
+  seen.add(key);
+ }
+ check(!env.BUYER_PRIVATE_KEY&&!env.WALLET_SECRET_FILE&&!env.NODE_TLS_REJECT_UNAUTHORIZED,'UNSAFE_ENV');
+ for(const k of keys)if(env[k]!==undefined)parsed[k]=env[k];
+ if(forceDry)parsed.EXECUTION_MODE='dry-run';
+ const p=config(parsed);
+ return {p,parsed};
+}
+
+async function main(){
+ const {p,parsed}=publicConfig(raw(),process.env,op==='dry-run');
+ const cliEnv={...process.env,...parsed};
+ function docker(args:string[],input?:unknown,display=false,timeout=150000){
+  const r=spawnSync('docker',[...compose,...args],{env:cliEnv,windowsHide:true,encoding:'utf8',timeout,maxBuffer:2097152,
+    ...(display?{stdio:'inherit' as const}:{input:input===undefined?'':JSON.stringify(input)})});
+  if(r.status!==0){
+    const code=r.stderr?.match(/^ALERT ([A-Z_0-9]{2,64})$/m)?.[1];
+    throw new GuardError(code??(r.error?'DOCKER_TIMEOUT':'CONTAINER_FAILED'));
+  }
+  return display?null:parseJson(r.stdout,2097152);
+ }
+ const run=(role:string,entry:string,command:string,input?:unknown)=>docker(['run','--rm','-T','--no-deps',role,entry,command],input);
+ const control=(cmd:string,input?:unknown)=>run(ops.has(cmd)?'ops':'inspector',app,cmd,input);
+ if(op==='config'){output({profile:p.network,mode:p.mode,policy:p.digest,request:p.request.toString(),daily:p.day.toString(),mainnet:false});return}
+ if(op==='up'||op==='seller'){
+  docker(['--profile','cli','config','--quiet'],undefined,true);
+  docker(['build','seller'],undefined,true,600000);
+  output(control('init'));
+  docker(['up','--wait','--wait-timeout','150','-d','rpc-relay','facilitator-relay','seller',...(op==='up'?['ollama']:[])],undefined,true,1200000);
+  return;
+ }
+ if(op==='down'){docker(['down'],undefined,true);return}
+ if(op==='doctor'){
+  output(control('doctor'));output(run('planner',ai,'model'));return;
+ }
+ if(op==='audit-payment'){output(control('audit-payment'));return}
+ if(op==='approve'||op==='resume'||op==='cancel'){
+   check(process.stdin.isTTY && process.stdout.isTTY,'INTERACTIVE_REQUIRED');
+   let input:string|undefined;
+   const current=control('status');
+   if(op==='approve'){
+    const a=approval.parse(current).approval;
+    check(p.mode==='testnet'&&!a.authorized&&a.binding===ID.parse(process.argv[3]),'INVALID_APPROVAL');
+    output({reason:'Above automatic threshold',expires:new Date(a.expires*1000).toISOString(),approval:a.binding,
+      recipient:p.recipient,token:TOKEN,network:NETWORK,amountAtomic:PRICE.toString(),endpoint:ENDPOINT,policy:p.digest,current});
+    input=a.binding;
+   }else output(current);
+   const line=createInterface({input:process.stdin,output:process.stdout});
+   try{check(await line.question('Type '+op.toUpperCase()+' to continue > ')===op.toUpperCase(),'DECLINED')}
+   finally{line.close()}
+   output(control(op,input));return;
+ }
+ if(op && (ops.has(op)||op==='reconcile')){output(control(op));return}
+ check(op==='buy'||op==='dry-run'||op==='e2e','UNKNOWN_COMMAND');
+ check((op==='dry-run')===(p.mode==='dry-run'),'MODE_MISMATCH');
+ if(op==='e2e')check(p.liveOptIn,'LIVE_TEST_DISABLED');
+ const request=process.argv[3]??DEMO_TASK;
+ check(op!=='e2e'||request===DEMO_TASK,'FIXED_E2E_TASK');
+ const initial=op==='e2e'?before.parse(control('doctor')):undefined;
+ const prior=approval.safeParse(control('status'));
+ const previous=prior.success&&prior.data.approval.authorized?prior.data.approval.task:undefined;
+ const tools={
+  plan:async (text:string)=>run('planner',ai,'plan',text),
+  execute:async (args:unknown)=>run(op==='dry-run'?'inspector':'payment',app,op,args),
+  summarize:async (record:unknown)=>run('planner',ai,'summarize',record)
+ };
+ const out=await executeTask(request,tools,previous);
+ if(out.outcome==='DRY_RUN'){output(out);return}
+ if(out.outcome==='APPROVAL_REQUIRED'){
+  output({...out,endpoint:ENDPOINT,asset:TOKEN,recipient:p.recipient,network:NETWORK,priceAtomic:PRICE.toString(),remaining:control('status')});
+  process.exitCode=2;return;
+ }
+ const w=out.summary;
+ console.log('Mumbai demonstration weather ('+w.temperatureC+' °C, '+w.humidityPercent+'% humidity, '+w.conditions+')');
+ output({status:out.outcome,network:NETWORK,chargedThisRun:out.outcome==='CONFIRMED'?'0.001 test USDC':'0',
+    receipt:'https://sepolia.basescan.org/tx/'+out.tx,remainingTestUSDC:formatUnits(BigInt(out.remaining),6)});
+ if(initial){
+   const duplicate=await executeTask(request,tools);
+   check(duplicate.outcome==='CACHE_HIT'&&duplicate.tx===out.tx,'DUPLICATE_TEST_FAILED');
+   const evidence=proof.parse(control('audit-payment'));
+   const final=before.parse(control('doctor'));
+   check(evidence.tx===out.tx&&BigInt(initial.balance)-BigInt(final.balance)===(out.outcome==='CONFIRMED'?PRICE:0n),'BALANCE_MISMATCH');
+   output({evidence,duplicate:duplicate.outcome,initialBalance:initial.balance,finalBalance:final.balance,
+     verification:out.outcome==='CACHE_HIT'?'Existing settlement reverified. No new live transfer.':'Fresh testnet settlement verified.'});
+ }
+}
+if(process.argv[1]?.endsWith('operator.js'))main().catch(e=>{
+ console.error('Stopped safely. '+reason(e)+'. Inspect payments:status before another request.');process.exitCode=1;
+});
