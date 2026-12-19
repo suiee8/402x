@@ -1,0 +1,15 @@
+**
+!package.json
+!package-lock.json
+!.npmrc
+!dist/
+!dist/apps/**
+!dist/packages/**
+!dist/scripts/**
+!config/
+!config/*.testnet.json
+!migrations/
+!migrations/*.sql
+!infra/
+!infra/containers/
+!infra/containers/*.mjs

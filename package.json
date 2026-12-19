@@ -1,0 +1,42 @@
+{
+  "name": "x402-secure-agent",
+  "private": true,
+  "type": "module",
+  "version": "1.0.0",
+  "description": "Local bounded x402 v2 buyer and seller for Base Sepolia",
+  "engines": {
+    "node": "^24.15.0 || ^26.15.1",
+    "npm": ">=11.13.0 <12"
+  },
+  "packageManager": "npm@11.21.3",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint . --max-warnings=0",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage"
+  },
+  "dependencies": {
+    "@x402/core": "2.34.0",
+    "@x402/evm": "2.34.0",
+    "@x402/fetch": "2.34.0",
+    "@x402/express": "2.34.0",
+    "@x402/extensions": "2.34.0",
+    "express": "5.3.0",
+    "viem": "2.58.14",
+    "zod": "4.6.7",
+    "ipaddr.js": "2.5.0"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "@types/express": "5.0.6",
+    "typescript": "6.0.3",
+    "eslint": "10.17.0",
+    "typescript-eslint": "8.76.0",
+    "prettier": "3.10.3",
+    "vitest": "5.1.2",
+    "@vitest/coverage-v8": "5.1.2"
+  }
+}
