@@ -131,7 +131,7 @@ Resume interactively with `npm run emergency:resume` only after resolving the ca
 
 Run `npm run verify` for the local build, lint, formatting, type checks, worker race and coverage suite. Use `npm run security:audit`, `npm run security:osv`, `npm run security:secrets`, `npm run security:image` and `npm run security:sbom` for the scanner and inventory checks. Inspect spending with `npm run budget:status` and exceptions with `npm run audit:alerts`.
 
-`npm run security:check` combines the lockfile, registry, OSV and secret checks. The image gate checks high and critical findings. The [previous scan](docs/TEST_RESULTS.md#security-scans) covered the retired Debian runtime. The Wolfi replacement requires separate review. Keep financial activation disabled.
+`npm run security:check` combines the lockfile, registry, OSV and secret checks. The image gate checks high and critical findings. The [previous scan](docs/TEST_RESULTS.md#security-scans) covered the retired Debian runtime. The [runtime comparison](docs/TEST_RESULTS.md#runtime-alternatives-and-six-disputes) covers the current Wolfi images and a separate Alpine candidate used only in CI. Nine records remain open and six are disputed. Keep financial activation disabled.
 
 Use `npm run test` for the offline suite without coverage. For a narrower check use `npm run test:unit`, `npm run test:integration`, `npm run test:adversarial`, `npm run test:concurrency` or `npm run test:recovery`. The full gate runs `npm run typecheck`, `npm run lint`, `npm run format:check`, `npm run build`, the compiled worker tests and `npm run test:coverage`. The live sandbox probes also check clean shutdown of two disposable relays without mounting payment state.
 

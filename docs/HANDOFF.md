@@ -2,6 +2,12 @@
 
 ## Current checkpoint
 
+### Alternative runtime comparison
+
+[Run 50530997310](https://github.com/suiee8/402x/actions/runs/50530997310) passed on `d88f27609a824a4f9b6dcaedfaf94fa914534da0` with a remediation warning. The [comparison and dispute evidence](TEST_RESULTS.md#runtime-alternatives-and-six-disputes) covers Alpine, Debian, Ubuntu, Fedora and Wolfi. The native Windows and macOS jobs passed. The isolated Debian and Alpine jobs each ran the full suite. The separate Alpine runtime passed the worker and relay probes.
+
+Keep Wolfi for the existing installation. Alpine removes glibc but retains seven unresolved GCC records and uses an experimental Node platform. No supported replacement reviewed closed all nine open records. CI verified all six dispute classifications. An independent review of applicability remains open. Phase 1 remains **98/100** with mainnet disabled. The original wallet, databases and live services were untouched.
+
 ### GNU source and dispute review
 
 [Run 50529632604](https://github.com/suiee8/402x/actions/runs/50529632604) passed on `4d128dcf27bd00ac22e3dc42751fc3288314e179` with the expected remediation warning. The [17-record follow-up](TEST_RESULTS.md#upstream-review-of-17-outstanding-records) confirms two fixes in the existing glibc source and one additional registry dispute. Across 20 records, four are patched, one is outside the affected versions, six are disputed and nine still require evidence. The package pins and payment path did not change. Keep engineering item 10 open, the score at **98/100** and mainnet disabled.

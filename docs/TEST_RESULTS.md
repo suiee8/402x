@@ -2,6 +2,35 @@
 
 2026-12-19 · Base Sepolia only · Mainnet DISABLED
 
+## Runtime alternatives and six disputes
+
+The shipping runtime remains Wolfi. The [Alpine comparison](../infra/ci/Alpine.Dockerfile) runs only on the Linux CI runner and in disposable local checks. No Compose service uses it. The same Node 26.15.1 and OpenSSL 3.5.10 versions are required in both profiles.
+
+| Option                     | Evidence and decision                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Wolfi                      | The [GCC recipe](https://github.com/wolfi-dev/os/blob/main/gcc.yaml) and [glibc recipe](https://github.com/wolfi-dev/os/blob/main/glibc-2.44.yaml) match the reviewed versions. Keep the pins pending evidence for the seven GCC records and two glibc records listed below.                                                                                                                                                                                                                                                                                                           |
+| Alpine 3.25.1              | The pinned image uses musl 1.2.6-r7 and [GCC 15.2.0-r9](https://github.com/alpinelinux/aports/blob/21530a8b7b00b34c648a6b3744d461f32203a885/main/gcc/APKBUILD). The loaded musl interpreter and package inventory confirm glibc is absent, including for CVE-2018-20796 and CVE-2026-146837. The [Alpine 3.25 package records](https://secdb.alpinelinux.org/v3.25/main.json) do not confirm patches for the seven GCC IDs. [Node classifies the x64 musl build as experimental](https://github.com/nodejs/docker-node#musl-builds-for-alpine). Do not promote it to payment services. |
+| Debian GCC 16              | [Debian's tracker](https://security-tracker.debian.org/tracker/source-package/gcc-16) records six of the seven as resolved in that source package. [CVE-2026-115455](https://security-tracker.debian.org/tracker/CVE-2026-115455) remains open. Those fixes do not apply automatically to Wolfi. [Debian unstable](https://www.debian.org/releases/unstable/) lacks normal security team coverage.                                                                                                                                                                                     |
+| Ubuntu 26.04 LTS and 26.10 | Ubuntu's [GCC record](https://ubuntu.com/security/CVE-2026-114691) and [glibc record](https://ubuntu.com/security/CVE-2026-146837) still report outstanding issues. Neither release establishes closure of all nine.                                                                                                                                                                                                                                                                                                                                                                   |
+| Fedora 45                  | The [published GCC runtime](https://packages.fedoraproject.org/pkgs/gcc/libstdc%2B%2B/fedora-45.html) does not establish inclusion of all seven fixes. The version alone is insufficient.                                                                                                                                                                                                                                                                                                                                                                                              |
+
+**Dispute verification.** The [registry check](../infra/ci/upstream.mjs) verifies publication state, issuing authority and dispute tags. The [package check](../infra/ci/patch-record.mjs) also requires the exact alias, a single false-positive determination and the contested classification in the [Wolfi advisory file](https://github.com/wolfi-dev/advisories/blob/main/glibc.advisories.yaml). A changed record requires review.
+
+| Record           | Wolfi determination                           | Registry dispute tag |
+| ---------------- | --------------------------------------------- | -------------------- |
+| CVE-2010-4756    | CGA-5vfg-gqch-hcj5                            | No                   |
+| CVE-2019-9192    | No matching zero-version entry for glibc-2.44 | Yes                  |
+| CVE-2019-1010022 | CGA-v7x3-922x-m2jv                            | Yes                  |
+| CVE-2019-1010023 | CGA-893x-vpf5-pj8r                            | Yes                  |
+| CVE-2019-1010024 | CGA-573p-mg38-75fh                            | Yes                  |
+| CVE-2019-1010025 | CGA-95xj-hfwv-q3mc                            | Yes                  |
+
+These checks verify who disputed each record. They provide no independent assessment of applicability. None receives patch credit.
+
+**Verification.** [GitHub Actions](https://github.com/suiee8/402x/actions/runs/50530997310) passed on Windows, macOS and Linux with a remediation warning. The local isolated Debian and Alpine test images each passed 338 tests in 22 files with 95.96% line coverage and 97.87% branch coverage. The Alpine install verified 245 registry signatures and 91 attestations.
+
+The separate shell-free Alpine candidate passed the seven-package inventory, loaded library, localhost resolution, TLS context and SQLite checks. Both compiled four-worker cases produced one reservation and zero signatures. Both relay shutdown checks passed. Disposable altered inputs confirmed that a changed advisory ID, missing registry dispute or mismatched loader stops the report. No test contacted the chain or used the original stores.
+
 ## Upstream review of 17 outstanding records
 
 The current count across all 20 records is **four patched, one outside the affected range, six disputed and nine open**. The [earlier package review](#review-of-the-20-historical-findings) documents the original three determinations. The evidence below covers the remaining 17. Financial activation stays blocked.
