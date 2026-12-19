@@ -6,7 +6,7 @@ x-bootstrap: &bootstrap
     dockerfile: infra/containers/Dockerfile
     target: bootstrap
   network_mode: none
-  user: "65532:65532"
+  user: '65532:65532'
   read_only: true
   cap_drop: [ALL]
   security_opt: [no-new-privileges:true]

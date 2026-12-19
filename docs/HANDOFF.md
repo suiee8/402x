@@ -35,6 +35,10 @@ The receipt check matched the token contract, buyer, recipient, amount, authoriz
 - Live sandbox isolation probes, wallet and recipient identity, public facilitator support, unsigned HTTPS 402, exact-price dry run and local summarization passed before signing. The live test used one process-scoped opt-in. Post-test inspection confirmed dry-run and mainnet false.
 - npm audit returned zero vulnerabilities, 246 registry signatures and 92 attestations verified. OSV reported no issues. Gitleaks Git history and staged scans passed. Trivy reported no high or critical findings in the application runtime image. A local CycloneDX report was generated in the ignored artifacts directory.
 
+## Offline automation milestone
+
+The Phase 1 workflow scans Git history before building a dedicated test image. The install stage uses public dependencies and verifies npm signatures. Tests run with no external network, host mounts, secrets or original ledger. Dependabot checks npm, Actions, Dockerfiles and Compose weekly. The local type check, lint, format, build and 225 offline tests passed before the first workflow push. Check the latest GitHub Actions run for hosted results.
+
 ## Remaining scope
 
 The demonstration is complete. See [PROGRESS.md](PROGRESS.md) for further hardening. This project has not been independently audited. Mainnet remains disabled and outside the executable profiles.

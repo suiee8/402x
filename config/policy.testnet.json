@@ -10,12 +10,8 @@
     "domainName": "USDC",
     "domainVersion": "2"
   },
-  "allowedSchemes": [
-    "exact"
-  ],
-  "allowedTransferMethods": [
-    "eip3009"
-  ],
+  "allowedSchemes": ["exact"],
+  "allowedTransferMethods": ["eip3009"],
   "limits": {
     "maxRequestAtomic": "10000",
     "maxDailyAtomic": "100000",

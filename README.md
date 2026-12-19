@@ -64,6 +64,17 @@ Verify with `npm run payments:verify`, `npm run payments:status` and `npm run au
 
 Run `npm run emergency:stop` to block new spending. A signed authorization may still settle. Inspect `npm run audit:log` locally. If signing may have started, use `npm run payments:reconcile` for a read-only chain lookup. It can update the local ledger but cannot sign. Missing proof keeps the reservation locked. Never submit again on a timeout or failed delivery. Cancel only an unsigned reservation through `npm run payments:cancel`. Resume interactively with `npm run emergency:resume` only after resolving the cause. Stop services with `npm run sandbox:down` to retain volumes.
 
+## Security automation
+
+Pushes to main and pull requests run [the security workflow](.github/workflows/phase1.yml). The job reads the repository, scans history with Gitleaks and builds a separate test image. Its package installation needs the public registry. Tests run offline and never start the payment sandbox. Keep the GitHub Actions paid budget blocked at zero. Review [Dependabot updates](.github/dependabot.yml) manually, especially coordinated SDK versions, Node pins and image digests. Neither automerging nor deployment is configured.
+
+To reproduce the Linux checks locally, use Docker and a POSIX shell from the repository root. On Windows, Git Bash can run the shell script with MSYS path conversion disabled.
+
+```sh
+docker build -f infra/ci/Dockerfile -t phase1-check:local .
+MSYS_NO_PATHCONV=1 sh infra/ci/verify.sh
+```
+
 ## Continue in Codex
 
 Open this folder in the intended Business workspace with access to the private repository. Start the task with “Read AGENTS.md and docs/HANDOFF.md and continue Phase 1 from the latest checkpoint.” Git carries the source and handoff. The conversation, ignored configuration and original Docker volumes stay separate. A cloud checkout can run offline tests. Use the original local machine for payment verification.
