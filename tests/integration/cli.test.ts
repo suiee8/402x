@@ -22,6 +22,7 @@ const status = {
   approval: null,
 };
 let completed = false;
+let cachedTx = tx;
 const invoke = (name: string, env: NodeJS.ProcessEnv = {}) => {
   const args = script[name]?.replace(/^npm run build && /, '').split(' ');
   expect(args?.slice(0, 2)).toEqual(['node', 'dist/scripts/operator.js']);
@@ -30,6 +31,7 @@ const invoke = (name: string, env: NodeJS.ProcessEnv = {}) => {
 };
 beforeEach(() => {
   completed = false;
+  cachedTx = tx;
   calls.length = 0;
   vi.spyOn(console, 'log').mockImplementation(() => {});
   spawn.mockImplementation((program: string, args: string[]) => {
@@ -63,7 +65,7 @@ beforeEach(() => {
           return { outcome: 'CONFIRMED', data: dataset, status };
         case 'cache':
           expect(completed).toBe(true);
-          return { outcome: 'CACHE_HIT', data: dataset, status };
+          return { outcome: 'CACHE_HIT', data: dataset, status: { ...status, tx: cachedTx } };
         case 'audit-payment':
           return { tx, signed: 1, submitted: 1, settled: 1, confirmed: true };
         default:
@@ -123,4 +125,36 @@ it('uses only the offline cache role for the E2E duplicate and completed buyer r
   await invoke('buyer:dry-run');
   expect(calls.filter((c) => c === 'ops/cache')).toHaveLength(2);
   expect(calls.some((c) => c.startsWith('payment/'))).toBe(false);
+});
+
+it.each([
+  { ...status, tx: null },
+  { ...status, state: null },
+])(
+  'stops before warming the model on inconsistent receipt metadata (state: $state)',
+  async (snapshot) => {
+    spawn.mockReturnValueOnce({ status: 0, stdout: JSON.stringify(snapshot) });
+    await expect(invoke('buyer:testnet', live)).rejects.toThrow('CACHED_RECEIPT_CHANGED');
+    expect(calls).toEqual([]);
+  },
+);
+
+it.each([false, true])(
+  'stops if a completed receipt changes during preload (still complete: %s)',
+  async (stillComplete) => {
+    completed = stillComplete;
+    spawn.mockReturnValueOnce({
+      status: 0,
+      stdout: JSON.stringify({ ...status, tx: '0x' + '7'.repeat(64) }),
+    });
+    await expect(invoke('buyer:testnet', live)).rejects.toThrow('CACHED_RECEIPT_CHANGED');
+    expect(calls).toEqual(['planner/warm', 'ops/status']);
+  },
+);
+
+it('rejects a different receipt from the offline role before summarization', async () => {
+  completed = true;
+  cachedTx = `0x${'7'.repeat(64)}`;
+  await expect(invoke('buyer:dry-run')).rejects.toThrow('CACHED_RECEIPT_CHANGED');
+  expect(calls.at(-1)).toBe('ops/cache');
 });

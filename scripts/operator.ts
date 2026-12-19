@@ -174,9 +174,17 @@ export function repeatStatus(control: BuyerControl, status = control('status')) 
 
 const buyerStatus = z.object({
   state: z.string().nullable(),
+  tx: hash32.nullable(),
   halted: z.boolean(),
   approval: approval.shape.approval.nullable(),
 });
+
+function readyStatus(status: unknown) {
+  const snapshot = buyerStatus.parse(status);
+  // repeatStatus has already routed unresolved and undelivered purchases to review.
+  check((snapshot.state === 'COMPLETED') === (snapshot.tx !== null), 'CACHED_RECEIPT_CHANGED');
+  return snapshot;
+}
 
 // Preloading can outlast an approval. A cancelled or expired continuation must
 // never silently turn into a new task, even if the resource is unchanged.
@@ -184,7 +192,7 @@ export function prepareBuyer(mode: Policy['mode'], control: BuyerControl, warm: 
   const current = control('status');
   const review = repeatStatus(control, current);
   if (review) return { review };
-  const { halted, approval: active } = buyerStatus.parse(current);
+  const { halted, approval: active, tx } = readyStatus(current);
   check(!halted, 'HALTED');
   if (active) {
     check(active.authorized, 'APPROVAL_REQUIRED');
@@ -194,13 +202,15 @@ export function prepareBuyer(mode: Policy['mode'], control: BuyerControl, warm: 
   const refreshed = control('status');
   const changed = repeatStatus(control, refreshed);
   if (changed) return { review: changed };
-  const next = buyerStatus.parse(refreshed);
+  const next = readyStatus(refreshed);
   check(!next.halted, 'HALTED');
+  // A completed purchase cannot revert to a fresh task during model startup.
+  check(!tx || tx === next.tx, 'CACHED_RECEIPT_CHANGED');
   check(
     active?.binding === next.approval?.binding && active?.authorized === next.approval?.authorized,
     'APPROVAL_CHANGED',
   );
-  return { previous: active?.task, cached: next.state === 'COMPLETED' };
+  return { previous: active?.task, cachedTx: next.tx };
 }
 
 export async function runOperator(
@@ -293,7 +303,7 @@ export async function runOperator(
   const request = argument ?? DEMO_TASK;
   check(op !== 'e2e' || request === DEMO_TASK, 'FIXED_E2E_TASK');
   intent(request);
-  const { previous, review, cached } = prepareBuyer(p.mode, control, warm);
+  const { previous, review, cachedTx } = prepareBuyer(p.mode, control, warm);
   if (review) {
     output(review);
     process.exitCode = 2;
@@ -302,11 +312,16 @@ export async function runOperator(
   const initial = op === 'e2e' ? before.parse(control('doctor')) : undefined;
   // A completed purchase and the E2E duplicate check require only the offline
   // ledger role. A missing record cannot fall through to a fresh purchase.
-  const cache = async (args: unknown) => run('ops', app, 'cache', args);
+  const cache = (expected: string) => async (args: unknown) => {
+    const result = run('ops', app, 'cache', args);
+    const hit = z.object({ outcome: z.literal('CACHE_HIT'), status: z.object({ tx: hash32 }) });
+    check(hit.parse(result).status.tx === expected, 'CACHED_RECEIPT_CHANGED');
+    return result;
+  };
   const tools = {
     plan: async (text: string) => run('planner', ai, 'plan', text),
-    execute: cached
-      ? cache
+    execute: cachedTx
+      ? cache(cachedTx)
       : async (args: unknown) => run(op === 'dry-run' ? 'inspector' : 'payment', app, op, args),
     summarize: async (record: unknown) => run('planner', ai, 'summarize', record),
   };
@@ -346,7 +361,7 @@ export async function runOperator(
     remainingTestUSDC: formatUnits(BigInt(out.remaining), 6),
   });
   if (initial) {
-    const duplicate = await executeTask(request, { ...tools, execute: cache });
+    const duplicate = await executeTask(request, { ...tools, execute: cache(out.tx) });
     check(duplicate.outcome === 'CACHE_HIT' && duplicate.tx === out.tx, 'DUPLICATE_TEST_FAILED');
     const evidence = proof.parse(control('audit-payment'));
     const final = before.parse(control('doctor'));

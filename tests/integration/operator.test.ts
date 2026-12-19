@@ -96,7 +96,7 @@ it('stops before model preload on a pending approval, a dry continuation or a ha
     db.approve(db.pending()?.binding ?? '');
     expect(() => prepareBuyer('dry-run', control, warm)).toThrow('APPROVAL_MODE_MISMATCH');
     expect(warm).not.toHaveBeenCalled();
-    expect(prepareBuyer('testnet', control, warm)).toEqual({ previous: task, cached: false });
+    expect(prepareBuyer('testnet', control, warm)).toEqual({ previous: task, cachedTx: null });
     db.stop();
     expect(() => prepareBuyer('testnet', control, warm)).toThrow('HALTED');
     expect(warm).toHaveBeenCalledOnce();
