@@ -13,6 +13,9 @@ export async function localTLS(handler: RequestListener) {
     process.platform === 'win32' && existsSync(git) ? git : 'openssl',
     [
       'req',
+      // Avoid inheriting the host's default CA profile for a self-signed test leaf.
+      '-config',
+      '-',
       '-new',
       '-x509',
       '-newkey',
@@ -34,7 +37,12 @@ export async function localTLS(handler: RequestListener) {
       '-addext',
       'basicConstraints=critical,CA:FALSE',
     ],
-    { encoding: 'utf8', windowsHide: true, timeout: 20000 },
+    {
+      input: '[req]\ndistinguished_name=dn\n[dn]\n',
+      encoding: 'utf8',
+      windowsHide: true,
+      timeout: 20000,
+    },
   );
   const key = b.stdout?.match(/-----BEGIN PRIVATE KEY-----[\s\S]+?-----END PRIVATE KEY-----/)?.[0];
   const cert = b.stdout?.match(/-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/)?.[0];
@@ -43,5 +51,5 @@ export async function localTLS(handler: RequestListener) {
   const instance = createServer({ key, cert }, handler);
   instance.listen(path);
   await once(instance, 'listening');
-  return { path, send: transport(Buffer.from(cert), path), close: () => instance.close() };
+  return { path, cert, send: transport(Buffer.from(cert), path), close: () => instance.close() };
 }

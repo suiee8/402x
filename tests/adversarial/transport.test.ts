@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:net';
+import { connect } from 'node:tls';
 import { once } from 'node:events';
 import { it, expect } from 'vitest';
 import { localTLS } from '../fixtures/local.js';
@@ -47,6 +48,18 @@ it('denies ambiguous, oversized, legacy and compressed headers before decoding',
   });
   expect(() => validateResponse(200, {}, 100)).toThrow('INVALID_MIME');
   expect(paymentHeader('PAYMENT-REQUIRED', 'ok')('payment-signature')).toBeUndefined();
+});
+
+it('authenticates the local test leaf over the platform socket before HTTP', async () => {
+  const server = await localTLS(() => {});
+  const socket = connect({ path: server.path, ca: server.cert, servername: 'seller.test' });
+  try {
+    await once(socket, 'secureConnect');
+    expect(socket.authorized).toBe(true);
+  } finally {
+    socket.destroy();
+    server.close();
+  }
 });
 
 it('never follows a redirect on a signed route, even to the same origin', async () => {

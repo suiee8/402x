@@ -42,7 +42,10 @@ jobs:
           test "$(npm -v)" = 11.21.3
           node scripts/check-lock.mjs
           npm ci --ignore-scripts
-      - run: npm run verify
+      - name: Select OpenSSL 3 for the local test certificates
+        if: runner.os == 'macOS'
+        run: echo "$(brew --prefix openssl@3)/bin" >> "$GITHUB_PATH"
+      - run: openssl version && npm run verify
 
   offline:
     name: Secrets and offline verification
