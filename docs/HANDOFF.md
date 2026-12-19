@@ -1,6 +1,13 @@
 # 402x Phase 1 checkpoint
 
-This repository holds the Windows workspace checkpoint for the secure Base Sepolia buyer and seller. Phase 1 is still under development. The prior workspace has the original local runtime state.
+This Windows checkout uses the original x402-phase1 Docker volumes. Phase 1 is still under development. Mainnet stays disabled.
+
+## 2026-12-19 preflight checkpoint
+
+- Recovered the original buyer and seller identities. Both match the local public configuration. The buyer ledger had one valid initialization record, no outstanding authorization and zero exposure. The seller journal was empty.
+- Reverified all model layers. The pinned Ollama image lists Qwen 2.5 1.5B after setup creates the required manifests-v2 directory before mounting the store read-only. Compose restrictions and live inspector/planner isolation probes passed.
+- A clean install, TypeScript checks, compilation and 220 offline tests passed. These include races between SQLite connections, restart recovery, network restrictions and receipt validation. The lock check verified 272 registry integrity pins and the local CycloneDX report was generated.
+- No payment was made during this checkpoint. Run the doctor, dry run and model checks before the live test. Always inspect the current ledger first.
 
 ## Verified before the handoff
 

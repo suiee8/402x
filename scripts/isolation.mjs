@@ -1,0 +1,76 @@
+import { spawnSync } from 'node:child_process';
+import assert from 'node:assert/strict';
+
+const compose = ['compose', '--env-file', '.env', '-f', 'infra/compose.yaml', '--profile', 'cli'];
+function command(args) {
+  const r = spawnSync('docker', [...compose, ...args], {
+    timeout: 90000,
+    windowsHide: true,
+    encoding: 'utf8',
+    maxBuffer: 524288,
+  });
+  // Compose config can contain environment values. Never print it on failure.
+  assert.equal(r.status, 0, 'Isolation check could not run. Check sandbox health.');
+  return JSON.parse(r.stdout);
+}
+const { services } = command(['config', '--format', 'json']);
+const mounts = {
+  ops: ['ledger:/state'],
+  inspector: ['ledger:/state', 'rpc:/rpc:ro', 'trust:/trust:ro', 'seller:/seller:ro'],
+  payment: [
+    'ledger:/state',
+    'vault:/vault:ro',
+    'rpc:/rpc:ro',
+    'trust:/trust:ro',
+    'seller:/seller:ro',
+  ],
+  planner: [],
+  ollama: ['models:/models:ro'],
+  seller: [
+    'seller:/seller',
+    'seller-db:/seller-state',
+    'trust:/trust:ro',
+    'tls:/tls:ro',
+    'facilitator:/facilitator:ro',
+  ],
+  'rpc-relay': ['rpc:/rpc'],
+  'facilitator-relay': ['facilitator:/facilitator'],
+};
+assert.deepEqual(Object.keys(services).sort(), Object.keys(mounts).sort());
+for (const [name, spec] of Object.entries(services)) {
+  assert.equal(spec.user, '65532:65532');
+  assert.equal(spec.read_only, true);
+  assert.deepEqual(spec.cap_drop, ['ALL']);
+  assert(spec.security_opt.includes('no-new-privileges:true'));
+  assert(!spec.privileged && !spec.cap_add && !spec.devices && !spec.ports && !spec.volumes_from);
+  const actual = (spec.volumes ?? []).map((v) => {
+    assert.equal(v.type, 'volume');
+    return v.source + ':' + v.target + (v.read_only ? ':ro' : '');
+  });
+  assert.deepEqual(actual.sort(), mounts[name].sort());
+  if (name.endsWith('-relay')) {
+    assert.deepEqual(Object.keys(spec.networks), [name.replace('-relay', '-only')]);
+  } else {
+    assert.equal(spec.network_mode, name === 'planner' ? 'service:ollama' : 'none');
+  }
+}
+
+// Probe the real network namespaces. No request is sent, even on a misconfigured host.
+const probe = `
+const fs = require('node:fs');
+const check = require('node:assert/strict');
+check.equal(process.getuid(), 65532);
+check.deepEqual(Object.keys(require('node:os').networkInterfaces()), ['lo']);
+check(!fs.existsSync('/var/run/docker.sock') && !fs.existsSync('/vault/buyer.key'));
+check(!process.env.WALLET_SECRET_FILE && !process.env.BUYER_PRIVATE_KEY);
+check(/^CapEff:\\s*0+$/m.test(fs.readFileSync('/proc/self/status', 'utf8')));
+check(/^NoNewPrivs:\\s*1$/m.test(fs.readFileSync('/proc/self/status', 'utf8')));
+const s = require('node:net').connect(443, '192.0.2.1');
+s.setTimeout(2000, () => process.exit(1));
+s.on('connect', () => process.exit(1));
+s.on('error', (e) => { check.equal(e.code, 'ENETUNREACH'); console.log('true'); });
+`;
+for (const role of ['inspector', 'planner']) {
+  assert.equal(command(['run', '--rm', '--no-deps', '-T', role, '-e', probe]), true);
+}
+console.log('Compose restrictions and inspector/planner network isolation verified.');
