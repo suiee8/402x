@@ -1,7 +1,7 @@
 import { lookup } from 'node:dns/promises';
 import { createServer, connect } from 'node:net';
-import { chmodSync, existsSync, lstatSync, unlinkSync } from 'node:fs';
-import { safeAddress } from '../../packages/network/index.js';
+import { chmodSync } from 'node:fs';
+import { clearSocket, safeAddress } from '../../packages/network/index.js';
 import { check } from '../../packages/shared/index.js';
 
 // Destination is fixed by the service, never taken from transmitted bytes.
@@ -9,10 +9,7 @@ import { check } from '../../packages/shared/index.js';
 export function relay(role: 'rpc' | 'facilitator') {
   const host = role === 'rpc' ? 'sepolia.base.org' : 'x402.org';
   const path = '/' + role + '/upstream.sock';
-  if (existsSync(path)) {
-    check(lstatSync(path).isSocket(), 'INVALID_SOCKET');
-    unlinkSync(path);
-  }
+  clearSocket(path);
   const server = createServer(async (inbound) => {
     inbound.on('error', () => inbound.destroy());
     inbound.setTimeout(35000, () => inbound.destroy());

@@ -19,11 +19,7 @@ const completion = z.object({
     tool_calls: z.array(z.never()).max(0).optional(),
   }),
 });
-async function request(
-  path: '/api/tags' | '/api/chat',
-  data?: unknown,
-  timeout = data ? 60000 : 10000,
-) {
+async function request(path: '/api/tags' | '/api/chat', data?: unknown, timeout = 10000) {
   // Fixed private model loopback in a Docker network namespace with no interface to the host or internet.
   const r = await fetch('http://127.0.0.1:11434' + path, {
     method: data ? 'POST' : 'GET',
@@ -93,17 +89,21 @@ export type Inference = (
 export const infer: Inference = async (instructions, content, format) => {
   const model = await localModel();
   const response = completion.parse(
-    await request('/api/chat', {
-      model,
-      stream: false,
-      format,
-      keep_alive: '5m',
-      messages: [
-        { role: 'system', content: instructions },
-        { role: 'user', content },
-      ],
-      options: { temperature: 0, seed: 31, num_ctx: 1024, num_predict: 128, num_thread: 2 },
-    }),
+    await request(
+      '/api/chat',
+      {
+        model,
+        stream: false,
+        format,
+        keep_alive: '5m',
+        messages: [
+          { role: 'system', content: instructions },
+          { role: 'user', content },
+        ],
+        options: { temperature: 0, seed: 31, num_ctx: 1024, num_predict: 128, num_thread: 2 },
+      },
+      60000,
+    ),
   );
   check(response.model === model, 'MODEL_MISMATCH');
   return parseJson(response.message.content, 1024);

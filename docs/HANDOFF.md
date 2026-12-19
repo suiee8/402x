@@ -39,7 +39,7 @@ The receipt check matched the token contract, buyer, recipient, amount, authoriz
 
 The Phase 1 workflow scans Git history before building a dedicated test image. The install stage uses public dependencies and verifies npm signatures. Tests run with no external network, host mounts, secrets or original ledger. Dependabot checks npm, Actions, Dockerfiles and Compose weekly.
 
-GitHub blocked the [first hosted run for f9f7001](https://github.com/suiee8/402x/actions/runs/50480984701) before any step started because of account billing or spending limits. Leave the paid budget at zero. Hosted verification remains pending. The [local CI commands](../README.md#security-automation) run the same isolated test image.
+GitHub blocked the [first hosted run for f9f7001](https://github.com/suiee8/402x/actions/runs/50480984701) before any step started because of account billing or spending limits. Leave the paid budget at zero. The later [hosted run for 7290421](https://github.com/suiee8/402x/actions/runs/50483954620) passed all steps. The [local CI commands](../README.md#security-automation) run the same isolated test image.
 
 ## Incident recovery on 2026-12-19
 
@@ -62,16 +62,14 @@ The keyless inspector confirmed the same transaction before and after `npm run b
 
 No new authorization, submission or settlement occurred during this follow-up. The original purchase remains the only live payment. Dry-run remains selected with mainnet, external LLMs and live tests disabled.
 
-## Remaining scope
+## Original prompt comparison
 
-### Original prompt comparison
+### Phase 1 follow-up on 2026-12-19
 
-| Original milestones                                      | Checkpoint evidence                                                                                                                                                                                                                                                                                                    |
-| -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 0–3. Research, foundation, policy, ledger and networking | The dependency record, pinned toolchain, dry-run configuration, SQLite reservations, approval and emergency controls, HTTPS and isolation checks are in place. The dependency record documents the TypeScript 6.0.3 compatibility choice. Full coverage of the prompt's research source list has not been established. |
-| 4–6. Seller, buyer and local AI                          | The registered weather resource, x402 v2 exact payment path, restricted signer, independent receipt validation and local Ollama workflow were exercised in the demonstration.                                                                                                                                          |
-| 7. Adversarial tests and recovery                        | 228 offline tests passed on Windows and isolated Linux, including restart, lost-response and invalid settlement hint cases. Full traceability against every case in the original test matrix remains open.                                                                                                             |
-| 8. Live Base Sepolia demonstration                       | One 1,000-atomic-unit test USDC settlement was confirmed. The cached repeat returned the same receipt with zero charge.                                                                                                                                                                                                |
-| 9. Documentation and final review                        | The README, dependency record and handoff cover setup and the verified workflow. The dedicated threat model, incident response and mainnet migration checklist requested in the prompt are still missing.                                                                                                              |
+- Milestones 0–3 cover dependency review, strict configuration, spending policy, existing-volume enforcement, network restrictions and audit integrity. Shell overrides can narrow local caps. Setup provisions empty stores in a separate keyless role. Runtime startup refuses missing databases.
+- Milestones 4–6 cover the protected seller, deterministic buyer and isolated Ollama workflow. The inspector checks the event order and matching transaction. A dry-run RPC handshake timeout permits one reconnect. Signed HTTP requests still have one attempt.
+- Milestone 7 passed 279 offline tests across 19 files and a four-worker reservation race. Coverage reached 95.63% lines and 98.24% branches. See [test results](TEST_RESULTS.md) and [threat model](THREAT_MODEL.md).
+- Milestone 8 remains the single verified live test above. The current read-only inspection confirmed that same receipt. The latest doctor attempt encountered an intermittent connection timeout. Inspect status before any further diagnostics.
+- Milestone 9 includes [setup](TESTNET_SETUP.md), [architecture](ARCHITECTURE.md), [security](SECURITY.md), [incident procedures](INCIDENT_RESPONSE.md) and [disabled migration gates](MAINNET_CHECKLIST.md).
 
-The tested scope is the Base Sepolia demonstration. Full verification of every documented command on all requested platforms, a successful hosted CI run and an independent security review remain open. See [PROGRESS.md](PROGRESS.md) for the verification checklist. Mainnet is disabled and outside the executable profiles.
+The original host retains all state. Use dry-run only for the completed report. Native macOS rehearsal and independent security review are outstanding. The operator must separately authorize future financial activity. Mainnet stays disabled.

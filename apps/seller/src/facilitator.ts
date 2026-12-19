@@ -7,7 +7,7 @@ import type {
   SettleResponse,
 } from '@x402/core/types';
 import { DatabaseSync } from 'node:sqlite';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
 import { NETWORK, type Policy } from '../../../packages/config/index.js';
@@ -43,12 +43,29 @@ const settled = z.object({
 });
 export class SellerJournal {
   private readonly db: DatabaseSync;
-  constructor(file: string) {
+  constructor(file: string, create = false) {
+    const fresh = file === ':memory:' || !existsSync(file);
+    check(!fresh || create || file === ':memory:', 'JOURNAL_UNINITIALIZED');
     this.db = new DatabaseSync(file, { allowExtension: false });
-    this.db.exec(
-      'PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA trusted_schema=OFF;',
-    );
-    this.db.exec(readFileSync('migrations/002-seller.sql', 'utf8'));
+    try {
+      this.db.exec(
+        'PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA trusted_schema=OFF;',
+      );
+      if (fresh) this.db.exec(readFileSync('migrations/002-seller.sql', 'utf8'));
+      check(
+        this.db.prepare('PRAGMA user_version').get()?.user_version === 1 &&
+          this.db.prepare('PRAGMA quick_check').get()?.quick_check === 'ok',
+        'JOURNAL_CORRUPT',
+      );
+      this.db
+        .prepare(
+          'SELECT nonce,purchase,payer,amount,resource,state,created,tx FROM seller_attempts LIMIT 0',
+        )
+        .all();
+    } catch (error) {
+      this.db.close();
+      throw error;
+    }
   }
   admit(nonce: string, policy: Policy) {
     const r = this.db
@@ -121,6 +138,7 @@ export class RestrictedFacilitator implements FacilitatorClient {
         return { isValid: true as const, payer: this.p.buyer };
       }
       const result = settled.parse(data);
+      check(BigInt(result.transaction) !== 0n, 'INVALID_TRANSACTION');
       check(!result.payer || result.payer === this.p.buyer, 'PAYER_MISMATCH');
       check(!result.amount || result.amount === this.p.price.toString(), 'SETTLED_AMOUNT');
       this.journal.move(nonce, state, 'SETTLED', result.transaction);

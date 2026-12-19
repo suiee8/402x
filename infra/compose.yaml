@@ -153,13 +153,23 @@ services:
 
 volumes:
   vault:
+    external: true
+    name: x402-phase1_vault
   trust:
+    external: true
+    name: x402-phase1_trust
   tls:
+    external: true
+    name: x402-phase1_tls
   seller:
   rpc:
   facilitator:
   seller-db:
+    external: true
+    name: x402-phase1_seller-db
   ledger:
+    external: true
+    name: x402-phase1_ledger
   models:
     external: true
     name: x402-phase1_models

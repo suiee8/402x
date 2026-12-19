@@ -103,19 +103,25 @@ const envSchema = z.strictObject({
   LOG_LEVEL: z.literal('info'),
 });
 export const keys = Object.keys(envSchema.shape);
+const setupTemplate = envSchema.extend({
+  BUYER_PUBLIC_ADDRESS: z.literal(''),
+  SELLER_PAY_TO_ADDRESS: z.literal(''),
+  EXECUTION_MODE: z.literal('dry-run'),
+  ENABLE_LIVE_TESTNET_TESTS: z.literal('false'),
+});
 export function files() {
   return {
     rules: parseJson(readFileSync('config/policy.testnet.json', 'utf8')),
     resources: parseJson(readFileSync('config/resources.testnet.json', 'utf8')),
   };
 }
-export function config(input: unknown, source = files()) {
-  const rules = profile.parse(source.rules);
-  const [resource] = resourceList.parse(source.resources);
-  const env = envSchema.parse(input);
-  const buyer = env.BUYER_PUBLIC_ADDRESS,
-    recipient = env.SELLER_PAY_TO_ADDRESS;
-  check(buyer !== recipient, 'SAME_WALLET');
+function validateLimits(
+  env: Pick<
+    z.infer<typeof envSchema>,
+    'MAX_REQUEST_ATOMIC' | 'MAX_DAILY_ATOMIC' | 'APPROVAL_ABOVE_ATOMIC'
+  >,
+  rules: z.infer<typeof profile>,
+) {
   const request = BigInt(env.MAX_REQUEST_ATOMIC),
     day = BigInt(env.MAX_DAILY_ATOMIC),
     threshold = BigInt(env.APPROVAL_ABOVE_ATOMIC);
@@ -139,6 +145,21 @@ export function config(input: unknown, source = files()) {
       request <= day,
     'POLICY_WIDENING',
   );
+  return { request, day, threshold };
+}
+export function validateSetup(input: unknown) {
+  const source = files();
+  resourceList.parse(source.resources);
+  validateLimits(setupTemplate.parse(input), profile.parse(source.rules));
+}
+export function config(input: unknown, source = files()) {
+  const rules = profile.parse(source.rules);
+  const [resource] = resourceList.parse(source.resources);
+  const env = envSchema.parse(input);
+  const buyer = env.BUYER_PUBLIC_ADDRESS,
+    recipient = env.SELLER_PAY_TO_ADDRESS;
+  check(buyer !== recipient, 'SAME_WALLET');
+  const { request, day, threshold } = validateLimits(env, rules);
   const digest = sha256(
     JSON.stringify({ rules, resource, env: { ...env, ENABLE_LIVE_TESTNET_TESTS: undefined } }),
   );

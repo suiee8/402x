@@ -45,8 +45,8 @@ const proof = z.object({
   settled: z.literal(1),
   confirmed: z.literal(true),
 });
-const ops = new Set(['status', 'verify', 'log', 'stop', 'resume', 'cancel', 'init', 'approve']);
-export function publicConfig(content: string, env: NodeJS.ProcessEnv, forceDry = false) {
+const ops = new Set(['status', 'verify', 'log', 'alerts', 'stop', 'resume', 'cancel', 'approve']);
+export function publicFields(content: string) {
   const parsed = parseEnv(content);
   const seen = new Set<string>();
   for (const line of content.split(/\r?\n/)) {
@@ -55,13 +55,24 @@ export function publicConfig(content: string, env: NodeJS.ProcessEnv, forceDry =
     check(key && keys.includes(key) && !seen.has(key), 'INVALID_ENV');
     seen.add(key);
   }
+  return parsed;
+}
+export function publicConfig(content: string, env: NodeJS.ProcessEnv, forceDry = false) {
+  const parsed = publicFields(content);
   check(
     !env.BUYER_PRIVATE_KEY && !env.WALLET_SECRET_FILE && !env.NODE_TLS_REJECT_UNAUTHORIZED,
     'UNSAFE_ENV',
   );
+  const local = config(parsed);
+  check(local.mode === 'dry-run' && !local.liveOptIn, 'PERSISTENT_LIVE_MODE');
   for (const k of keys) if (env[k] !== undefined) parsed[k] = env[k];
   if (forceDry) parsed.EXECUTION_MODE = 'dry-run';
   const p = config(parsed);
+  check(p.buyer === local.buyer && p.recipient === local.recipient, 'WALLET_MISMATCH');
+  check(
+    p.request <= local.request && p.day <= local.day && p.threshold <= local.threshold,
+    'POLICY_WIDENING',
+  );
   return { p, parsed };
 }
 
@@ -105,7 +116,7 @@ async function main() {
   if (op === 'up' || op === 'seller') {
     docker(['--profile', 'cli', 'config', '--quiet'], undefined, true);
     docker(['build', 'seller'], undefined, true, 600000);
-    output(control('init'));
+    output(control('status'));
     docker(
       [
         'up',
@@ -134,7 +145,7 @@ async function main() {
     return;
   }
   if (op === 'audit-payment') {
-    output(control('audit-payment'));
+    output(proof.parse(control('audit-payment')));
     return;
   }
   if (op === 'approve' || op === 'resume' || op === 'cancel') {

@@ -50,7 +50,7 @@ export async function purchase(ctx: Context, task: Task, plan: unknown) {
     const { balance, height } = await chain.preflight();
     const reply = await unpaid(net);
     const quote = validateChallenge(reply, p, clock());
-    const amount = BigInt(quote.required.accepts[0]?.amount ?? '0');
+    const { amount } = quote;
     const decision = evaluate(p, task, BigInt(db.status().exposure), balance, amount, clock());
     if (p.mode === 'dry-run') {
       db.record('DRY_RUN', task);

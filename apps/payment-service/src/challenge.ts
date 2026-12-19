@@ -16,6 +16,7 @@ import {
   MIME,
   positiveAmount,
   readHeader,
+  paymentHeader,
   sha256,
   uintString,
   hash32,
@@ -76,14 +77,19 @@ function validateTerms(t: z.infer<typeof terms>, policy: Policy) {
   check(t.payTo === policy.recipient, 'RECIPIENT_MISMATCH');
   check(t.amount === policy.price.toString(), 'PRICE_MISMATCH');
 }
-export type Quote = { required: PaymentRequired; digest: string; receivedAt: number };
+export type Quote = {
+  required: PaymentRequired;
+  digest: string;
+  receivedAt: number;
+  amount: bigint;
+};
 export function validateChallenge(reply: Reply, p: Policy, receivedAt: number): Quote {
   check(reply.status === 402 && !reply.headers['payment-response'], 'CHALLENGE_EXPECTED');
   const header = reply.headers['payment-required'];
   check(header, 'MISSING_CHALLENGE');
   const strict = readHeader(header);
-  const decoded = new x402HTTPClient(new x402Client()).getPaymentRequiredResponse((key) =>
-    key.toUpperCase() === 'PAYMENT-REQUIRED' ? header : undefined,
+  const decoded = new x402HTTPClient(new x402Client()).getPaymentRequiredResponse(
+    paymentHeader('PAYMENT-REQUIRED', header),
   );
   check(isDeepStrictEqual(decoded, strict), 'DECODER_MISMATCH');
   const result = offer.parse(strict);
@@ -96,7 +102,7 @@ export function validateChallenge(reply: Reply, p: Policy, receivedAt: number): 
     accepts: result.accepts,
     extensions: declared(),
   };
-  return { required, digest: sha256(header), receivedAt };
+  return { required, digest: sha256(header), receivedAt, amount: BigInt(result.accepts[0].amount) };
 }
 export function validatePayload(value: unknown, p: Policy, now: number) {
   const result = payloadSchema.parse(value);

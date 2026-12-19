@@ -2,6 +2,18 @@
 
 2026-12-19 • local verification
 
+The follow-up verified 272 registry integrity pins, 246 registry signatures and 92 attestations. npm audit and OSV reported zero findings. The local CycloneDX inventory contained 271 components. Review [the verification record](TEST_RESULTS.md) for scope.
+
+## Protocol and trust references
+
+- Check the [Foundation](https://www.x402.org/), [protocol overview](https://docs.x402.org/), [v2 specification](https://github.com/x402-foundation/x402/blob/main/specs/x402-specification-v2.md) and [payment identifier](https://docs.x402.org/extensions/payment-identifier). Local uniqueness and the signed nonce enforce replay protection independently of the extension.
+- The signer allows only [transfer with authorization](https://eips.ethereum.org/EIPS/eip-3009). Receipt verification requires a later head and canonical L2 inclusion. Ethereum batch finality is a separate stage. [Base finality](https://docs.base.org/specifications/transactions/transaction-finality)
+- The [CDP overview](https://docs.cdp.coinbase.com/x402/welcome), [facilitator](https://docs.cdp.coinbase.com/x402/seller/facilitator) and [production configuration](https://docs.cdp.coinbase.com/x402/seller/production-configuration) inform the disabled migration design.
+- Both approved Qwen sizes list Apache 2.0 licensing. Validate [Ollama structured outputs](https://docs.ollama.com/capabilities/structured-outputs) locally with strict schemas. The controls follow [OWASP prompt injection guidance](https://cheatsheetseries.owasp.org/cheatsheets/LLM_Prompt_Injection_Prevention_Cheat_Sheet.html) and [SSRF prevention](https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html).
+- Keep lifecycle scripts disabled during [npm ci](https://docs.npmjs.com/cli/v11/commands/npm-ci/) and verify [registry signatures](https://docs.npmjs.com/cli/v11/commands/npm-audit/).
+
+## Version record
+
 The [Foundation repository](https://github.com/x402-foundation/x402/tree/60254227619f7a4e9d4462db1d40e31f23f813fa) is canonical. Reviewed the [v2 wire format](https://github.com/x402-foundation/x402/blob/main/specs/transports-v2/http.md), [EVM scheme](https://github.com/x402-foundation/x402/blob/main/specs/schemes/exact/scheme_exact_evm.md), [buyer](https://docs.x402.org/getting-started/quickstart-for-buyers) and [seller](https://docs.x402.org/getting-started/quickstart-for-sellers) guides. Verified the Base Sepolia RPC returned chain ID 84532 and [the public facilitator](https://x402.org/facilitator/supported) advertised v2, exact, eip155:84532. Check again at runtime. [Base network configuration](https://docs.base.org/get-started/connect-to-base) and [Circle](https://developers.circle.com/stablecoins/usdc-contract-addresses) are authoritative for chain and USDC respectively.
 
 | Package or tool                                          | Pinned release          | Review                                                                                                  |

@@ -1,13 +1,30 @@
 import { Readable } from 'node:stream';
+import { mkdtempSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
 import { expect, it } from 'vitest';
 import {
   boundedBytes,
+  clearSocket,
   destination,
   headersOf,
   safeAddress,
   validateResponse,
 } from '../../packages/network/index.js';
 import { ENDPOINT } from '../../packages/shared/index.js';
+
+it('refuses to remove a regular file in place of a service socket', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'socket-check-'));
+  try {
+    const path = join(dir, 'upstream.sock');
+    clearSocket(path);
+    writeFileSync(path, 'keep');
+    expect(() => clearSocket(path)).toThrow('INVALID_SOCKET');
+    expect(readFileSync(path, 'utf8')).toBe('keep');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 it.each([
   '127.0.0.1',

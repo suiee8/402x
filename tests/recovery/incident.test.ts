@@ -108,7 +108,7 @@ it.each(['lost response', 'wrong transaction hint'])(
     const buyerFile = join(dir, 'buyer.sqlite');
     const sellerFile = join(dir, 'seller.sqlite');
     const ctx = fakeContext(policy, nowSec, buyerFile);
-    let journal = new SellerJournal(sellerFile);
+    let journal = new SellerJournal(sellerFile, true);
     let server: Awaited<ReturnType<typeof localTLS>> | undefined;
     const calls: string[] = [];
     try {

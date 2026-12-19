@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { networkInterfaces } from 'node:os';
 import { z } from 'zod';
 import { getAddress, isAddress, zeroAddress } from 'viem';
 
@@ -11,6 +12,17 @@ export class GuardError extends Error {
 }
 export function check(condition: unknown, code: string): asserts condition {
   if (!condition) throw new GuardError(code);
+}
+export function requireIsolation() {
+  check(
+    process.getuid?.() === 65532 && Object.keys(networkInterfaces()).every((name) => name === 'lo'),
+    'ISOLATION_REQUIRED',
+  );
+}
+
+// Expose only the already screened header to the SDK, including on fallback lookups.
+export function paymentHeader(name: 'PAYMENT-REQUIRED' | 'PAYMENT-RESPONSE', value: string) {
+  return (key: string) => (key.toUpperCase() === name ? value : undefined);
 }
 export function reason(error: unknown): string {
   if (error instanceof GuardError) return error.code;

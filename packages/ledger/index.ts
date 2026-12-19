@@ -147,6 +147,23 @@ export class Ledger {
       .all()
       .map((e) => parseJson(String(e.body)));
   }
+  alerts() {
+    this.integrity();
+    // The audit table holds both normal transitions and sanitized denial codes.
+    return this.db
+      .prepare(
+        `
+      SELECT json_extract(body,'$.time') AS time, json_extract(body,'$.event') AS event,
+        json_extract(body,'$.purchaseId') AS purchaseId
+      FROM audit WHERE json_extract(body,'$.event') NOT IN (
+        'INITIALIZED','DISCOVERY','DRY_RUN','CREATED','CHALLENGE_VALIDATED','APPROVAL_PENDING',
+        'APPROVED','RESERVED','SIGNING','SIGNED','SUBMITTING','SETTLEMENT_PENDING','SETTLED',
+        'DELIVERY_VALIDATED','COMPLETED','CACHE_HIT','OPERATOR_RESUME'
+      ) OR json_extract(body,'$.remainingAtomic') = '0'
+      ORDER BY seq DESC LIMIT 100`,
+      )
+      .all();
+  }
   status() {
     const p = this.p,
       spent = exposure(this.db, this.time());

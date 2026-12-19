@@ -1,6 +1,6 @@
 import { request } from 'node:https';
 import type { IncomingMessage } from 'node:http';
-import { readFileSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, unlinkSync } from 'node:fs';
 import { isIP } from 'node:net';
 import ipaddr from 'ipaddr.js';
 import { FACILITATOR, RPC } from '../config/index.js';
@@ -21,6 +21,11 @@ export type Transport = (
   where: Route,
   options?: { payload?: unknown; authorization?: string },
 ) => Promise<Reply>;
+export function clearSocket(path: string) {
+  if (!existsSync(path)) return;
+  check(lstatSync(path).isSocket(), 'INVALID_SOCKET');
+  unlinkSync(path);
+}
 export function destination(raw: string, where: Route) {
   // Match the original bytes before URL normalization can collapse traversal or credentials.
   check(Object.hasOwn(ROUTES, where) && raw === ROUTES[where], 'ENDPOINT_DENIED');

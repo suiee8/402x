@@ -2,7 +2,11 @@
 
 Read [docs/HANDOFF.md](docs/HANDOFF.md) and [docs/PROGRESS.md](docs/PROGRESS.md) before changing the payment path. Continue from the checked-out Git history and update the handoff after a verified milestone.
 
-The Phase 1 demonstration and incident recovery exercise are verified. See the [original prompt comparison](docs/HANDOFF.md#original-prompt-comparison) for the remaining documentation and verification gaps. Start further implementation only when the operator requests it.
+The Phase 1 demonstration, incident recovery and concurrent reservation exercises are verified. Check [test results](docs/TEST_RESULTS.md) and the [original prompt comparison](docs/HANDOFF.md#original-prompt-comparison) before claiming completion. Start further implementation only when the operator requests it.
+
+Use [the existing installation procedure](docs/TESTNET_SETUP.md#existing-installation) on the original desktop-linux engine. Setup provisions a fresh wallet and both databases. Normal startup requires existing stores. Never run setup, wallet creation or state initialization as recovery. Follow [incident response](docs/INCIDENT_RESPONSE.md) if evidence conflicts.
+
+Run `npm run verify` for the full offline gate, including the compiled four-worker exercise. Use `node scripts/isolation.mjs --config-only` for topology checks without starting services. Verify hosted results against the pushed commit. Keep generated coverage and inventory reports local.
 
 The original weather-demo-v1 purchase is complete. Reverify it with the keyless inspector and repeat it only in dry-run mode. Expect a cache hit with the same receipt. If the original ledger or seller journal is absent, stop and identify the correct Docker engine. Never recreate payment state or issue a new authorization to reproduce a successful test.
 

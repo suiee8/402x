@@ -41,43 +41,55 @@ function certs() {
   if (!key || !cert) throw new Error('TLS_GENERATION_FAILED');
   return JSON.stringify({ key, cert });
 }
-const compose = ['compose', '-f', 'infra/bootstrap.yaml'];
+const compose = ['compose', '-p', 'x402-phase1', '-f', 'infra/bootstrap.yaml'];
 try {
   if (!['wallet', 'certs', 'all'].includes(action)) throw new Error('BAD_ACTION');
-  const build = spawnSync('docker', [...compose, 'build', 'wallet-init'], {
-    stdio: 'inherit',
-    windowsHide: true,
-    timeout: 600000,
-  });
+  const fresh = action !== 'certs';
+  const cfg = readFileSync(existsSync('.env') ? '.env' : '.env.example', 'utf8');
+  const values = parseEnv(cfg);
+  if (fresh) {
+    const volumes = run('docker', ['volume', 'ls', '--format', '{{.Name}}']).split(/\r?\n/);
+    if (
+      values.BUYER_PUBLIC_ADDRESS ||
+      values.SELLER_PAY_TO_ADDRESS ||
+      ['vault', 'offline-receiver', 'ledger', 'seller-db'].some((name) =>
+        volumes.includes('x402-phase1_' + name),
+      )
+    ) {
+      throw new Error('EXISTING_INSTALLATION');
+    }
+    const { publicFields } = await import('../dist/scripts/operator.js');
+    const { validateSetup } = await import('../dist/packages/config/index.js');
+    validateSetup(publicFields(cfg));
+    if (!/^BUYER_PUBLIC_ADDRESS=\r?$/m.test(cfg) || !/^SELLER_PAY_TO_ADDRESS=\r?$/m.test(cfg))
+      throw new Error('ADDRESS_FIELDS_MISSING');
+  }
+  const build = spawnSync(
+    'docker',
+    [...compose, 'build', 'wallet-init', ...(fresh ? ['state-init'] : [])],
+    {
+      stdio: 'inherit',
+      windowsHide: true,
+      timeout: 600000,
+    },
+  );
   if (build.status !== 0) throw new Error('BUILD_FAILED');
-  if (action !== 'certs') {
+  if (fresh) {
     const address = z.string().regex(/^0x[0-9a-fA-F]{40}$/);
     const addresses = z
       .strictObject({ buyer: address, seller: address })
       .parse(
         JSON.parse(run('docker', [...compose, 'run', '--rm', '--no-deps', '-T', 'wallet-init'])),
       );
-    const cfg = existsSync('.env')
-      ? readFileSync('.env', 'utf8')
-      : readFileSync('.env.example', 'utf8');
-    const values = parseEnv(cfg);
-    for (const [k, a] of [
-      ['BUYER_PUBLIC_ADDRESS', addresses.buyer],
-      ['SELLER_PAY_TO_ADDRESS', addresses.seller],
-    ]) {
-      if (values[k] && values[k] !== a) throw new Error('WALLET_MISMATCH');
-    }
-    if (!values.BUYER_PUBLIC_ADDRESS || !values.SELLER_PAY_TO_ADDRESS) {
-      if (!/^BUYER_PUBLIC_ADDRESS=.*$/m.test(cfg) || !/^SELLER_PAY_TO_ADDRESS=.*$/m.test(cfg))
-        throw new Error('ADDRESS_FIELDS_MISSING');
-      writeFileSync(
-        '.env',
-        cfg
-          .replace(/^BUYER_PUBLIC_ADDRESS=.*$/m, 'BUYER_PUBLIC_ADDRESS=' + addresses.buyer)
-          .replace(/^SELLER_PAY_TO_ADDRESS=.*$/m, 'SELLER_PAY_TO_ADDRESS=' + addresses.seller),
-        { mode: 0o600 },
-      );
-    }
+    const configured = cfg
+      .replace(/^BUYER_PUBLIC_ADDRESS=.*$/m, 'BUYER_PUBLIC_ADDRESS=' + addresses.buyer)
+      .replace(/^SELLER_PAY_TO_ADDRESS=.*$/m, 'SELLER_PAY_TO_ADDRESS=' + addresses.seller);
+    run(
+      'docker',
+      [...compose, 'run', '--rm', '--no-deps', '-T', 'state-init'],
+      JSON.stringify(parseEnv(configured)),
+    );
+    writeFileSync('.env', configured, { mode: 0o600 });
     console.log('Buyer (fund with Base Sepolia test USDC only)', addresses.buyer);
     console.log('Demo recipient', addresses.seller);
   }
@@ -91,9 +103,11 @@ try {
       );
     console.log('Pinned local seller certificate', cert.certificate, cert.expires);
   }
-} catch {
+} catch (error) {
   console.error(
-    'Setup failed. Check Docker, OpenSSL, your public configuration and volume ownership. Existing wallet files are never overwritten.',
+    error.message === 'EXISTING_INSTALLATION'
+      ? 'Existing installation detected. Use the original Docker engine and follow the README resume procedure.'
+      : 'Setup failed. Check Docker, OpenSSL, your public configuration and volume ownership. Existing wallet files are never overwritten.',
   );
   process.exitCode = 1;
 }

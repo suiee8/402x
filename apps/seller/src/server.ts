@@ -1,22 +1,20 @@
 import { createServer } from 'node:https';
-import { chmodSync, existsSync, lstatSync, readFileSync, unlinkSync } from 'node:fs';
-import { check, reason } from '../../../packages/shared/index.js';
+import { chmodSync, readFileSync } from 'node:fs';
+import { reason, requireIsolation } from '../../../packages/shared/index.js';
 import { config, environment } from '../../../packages/config/index.js';
-import { transport } from '../../../packages/network/index.js';
+import { clearSocket, transport } from '../../../packages/network/index.js';
 import { SellerJournal } from './facilitator.js';
 import { sellerApp } from './routes.js';
 
 export async function serve() {
   process.umask(0o077);
+  requireIsolation();
   const p = config(environment());
   const journal = new SellerJournal('/seller-state/journal.sqlite');
   const cert = readFileSync('/trust/seller.pem');
   const app = await sellerApp(p, transport(cert), journal);
   const path = '/seller/api.sock';
-  if (existsSync(path)) {
-    check(lstatSync(path).isSocket(), 'INVALID_SOCKET');
-    unlinkSync(path);
-  }
+  clearSocket(path);
   const server = createServer(
     {
       cert,

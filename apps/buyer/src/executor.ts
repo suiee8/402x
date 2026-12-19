@@ -44,6 +44,7 @@ export async function executeTask(request: string, tools: Tools, continuation?: 
   // No further planner or payment call exists on this branch.
   check(nowSec() < task.deadline, 'TASK_EXPIRED');
   const summary = facts.parse(await tools.summarize(result.data));
+  check(nowSec() < task.deadline, 'TASK_EXPIRED');
   check(
     summary.city === result.data.city &&
       summary.conditions === result.data.conditions &&

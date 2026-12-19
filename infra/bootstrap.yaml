@@ -16,6 +16,17 @@ x-bootstrap: &bootstrap
   ulimits:
     core: 0
 services:
+  state-init:
+    <<: *bootstrap
+    image: x402-phase1-runtime:local
+    build:
+      context: ..
+      dockerfile: infra/containers/Dockerfile
+      target: runtime
+    command: [dist/scripts/initialize.js]
+    volumes:
+      - ledger:/state
+      - seller-db:/seller-state
   wallet-init:
     <<: *bootstrap
     command: [bootstrap.mjs, wallet]
@@ -29,6 +40,8 @@ services:
       - tls:/tls
       - trust:/trust
 volumes:
+  ledger:
+  seller-db:
   vault:
   offline-receiver:
   tls:

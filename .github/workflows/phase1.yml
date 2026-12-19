@@ -40,6 +40,10 @@ jobs:
           "$scanner/gitleaks" git --config "$scanner/defaults.toml" --gitleaks-ignore-path "$scanner/empty.ignore" \
             --ignore-gitleaks-allow --log-opts=--all --redact=100 --no-banner .
 
+      - name: Validate container restrictions with public placeholders
+        run: |
+          docker compose -f infra/bootstrap.yaml config --quiet
+          node scripts/isolation.mjs --config-only
       - name: Install locked dependencies and verify registry signatures
         run: docker build --file infra/ci/Dockerfile --tag phase1-check:local .
       - name: Run build and tests without networking or host mounts

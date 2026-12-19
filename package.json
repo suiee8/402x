@@ -25,7 +25,7 @@
     "test:e2e:testnet": "node dist/scripts/operator.js e2e",
     "setup": "npm run build && node scripts/setup.mjs all",
     "setup:certs": "node scripts/setup.mjs certs",
-    "wallet:create:testnet": "node scripts/setup.mjs wallet",
+    "wallet:create:testnet": "npm run build && node scripts/setup.mjs wallet",
     "model:pull": "node scripts/model.mjs",
     "config:validate": "node dist/scripts/operator.js config",
     "doctor": "node dist/scripts/operator.js doctor",
@@ -42,6 +42,7 @@
     "payments:verify": "node dist/scripts/operator.js audit-payment",
     "budget:status": "node dist/scripts/operator.js status",
     "audit:log": "node dist/scripts/operator.js log",
+    "audit:alerts": "node dist/scripts/operator.js alerts",
     "audit:verify": "node dist/scripts/operator.js verify",
     "emergency:stop": "node dist/scripts/operator.js stop",
     "emergency:status": "node dist/scripts/operator.js status",
@@ -52,7 +53,7 @@
     "security:image": "trivy image --scanners vuln --severity HIGH,CRITICAL --exit-code 1 x402-phase1-runtime:local",
     "security:check": "node scripts/check-lock.mjs && npm run security:audit && npm run security:osv && npm run security:secrets",
     "security:sbom": "node scripts/sbom.mjs",
-    "verify": "npm run typecheck && npm run lint && npm run format:check && npm run build && npm run test:coverage"
+    "verify": "npm run typecheck && npm run lint && npm run format:check && npm run build && node scripts/check-workers.mjs && npm run test:coverage"
   },
   "dependencies": {
     "@x402/core": "2.34.0",

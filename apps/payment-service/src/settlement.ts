@@ -20,6 +20,7 @@ import {
   hash32,
   parseJson,
   readHeader,
+  paymentHeader,
   positiveAmount,
   GuardError,
   nowSec,
@@ -43,8 +44,8 @@ export function settlementHash(reply: Reply, p: Policy) {
     'SETTLEMENT_UNCONFIRMED',
   );
   const strict = readHeader(header);
-  const decoded = new x402HTTPClient(new x402Client()).getPaymentSettleResponse((key) =>
-    key.toUpperCase() === 'PAYMENT-RESPONSE' ? header : undefined,
+  const decoded = new x402HTTPClient(new x402Client()).getPaymentSettleResponse(
+    paymentHeader('PAYMENT-RESPONSE', header),
   );
   check(isDeepStrictEqual(strict, decoded), 'DECODER_MISMATCH');
   const r = settlement.parse(strict);
@@ -158,7 +159,17 @@ export class BaseReader implements ChainReader {
   }
   private async rpc(method: ReadMethod, ...params: unknown[]) {
     const id = ++this.id;
-    const r = await this.net('rpc', { payload: { jsonrpc: '2.0', id, method, params } });
+    const read = () => this.net('rpc', { payload: { jsonrpc: '2.0', id, method, params } });
+    // Only the keyless reader may reconnect once after a stalled TLS handshake.
+    const r = await read().catch((error: unknown) => {
+      if (
+        this.p.mode === 'dry-run' &&
+        error instanceof GuardError &&
+        error.code === 'CONNECT_TIMEOUT'
+      )
+        return read();
+      throw error;
+    });
     check(r.status === 200, 'RPC_FAILURE');
     const envelope = z
       .strictObject({ jsonrpc: z.literal('2.0'), id: z.literal(id), result: z.unknown() })

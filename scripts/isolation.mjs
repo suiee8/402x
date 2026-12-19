@@ -1,9 +1,27 @@
 import { spawnSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 
-const compose = ['compose', '--env-file', '.env', '-f', 'infra/compose.yaml', '--profile', 'cli'];
+const configOnly = process.argv[2] === '--config-only';
+const compose = [
+  'compose',
+  '--env-file',
+  configOnly ? '.env.example' : '.env',
+  '-f',
+  'infra/compose.yaml',
+  '--profile',
+  'cli',
+];
 function command(args) {
   const r = spawnSync('docker', [...compose, ...args], {
+    ...(configOnly
+      ? {
+          env: {
+            ...process.env,
+            BUYER_PUBLIC_ADDRESS: 'config-check',
+            SELLER_PAY_TO_ADDRESS: 'config-check',
+          },
+        }
+      : {}),
     timeout: 90000,
     windowsHide: true,
     encoding: 'utf8',
@@ -13,7 +31,11 @@ function command(args) {
   assert.equal(r.status, 0, 'Isolation check could not run. Check sandbox health.');
   return JSON.parse(r.stdout);
 }
-const { services } = command(['config', '--format', 'json']);
+const { services, volumes } = command(['config', '--format', 'json']);
+for (const name of ['vault', 'ledger', 'seller-db', 'tls', 'trust', 'models']) {
+  assert.equal(volumes[name].external, true);
+  assert.equal(volumes[name].name, 'x402-phase1_' + name);
+}
 const mounts = {
   ops: ['ledger:/state'],
   inspector: ['ledger:/state', 'rpc:/rpc:ro', 'trust:/trust:ro', 'seller:/seller:ro'],
@@ -55,6 +77,10 @@ for (const [name, spec] of Object.entries(services)) {
   }
 }
 
+if (configOnly) {
+  console.log('Compose restrictions verified without starting services.');
+  process.exit(0);
+}
 // Probe the real network namespaces. No request is sent, even on a misconfigured host.
 const probe = `
 const fs = require('node:fs');
