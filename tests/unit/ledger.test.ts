@@ -4,9 +4,30 @@ import { Ledger } from '../../packages/ledger/index.js';
 import { demoTask, env, nonce, policy, tx, fakeContext, plan } from '../fixtures/data.js';
 import { purchase } from '../../apps/payment-service/src/service.js';
 import { dataset } from '../../apps/seller/src/resources.js';
+import { GuardError } from '../../packages/shared/index.js';
 
 const digest = 'b'.repeat(64);
 describe('operator controls', () => {
+  it('shares the two unsigned attempts across approval and continuation', async () => {
+    const ctx = fakeContext(config({ ...env, APPROVAL_ABOVE_ATOMIC: '0' }));
+    const task = demoTask();
+    const original = ctx.net;
+    let reads = 0;
+    ctx.net = async (route, options) => {
+      if (route === 'paid' && !options?.authorization && ++reads === 2)
+        throw new GuardError('CONNECT_TIMEOUT');
+      return original(route, options);
+    };
+    try {
+      expect((await purchase(ctx, task, plan)).outcome).toBe('APPROVAL_REQUIRED');
+      ctx.ledger.approve(ctx.ledger.pending()?.binding ?? '');
+      await expect(purchase(ctx, task, plan)).rejects.toThrow('UNPAID_ATTEMPT_LIMIT');
+      expect(reads).toBe(2);
+      expect(ctx.counts).toMatchObject({ sign: 0, submit: 0, settles: 0 });
+    } finally {
+      ctx.ledger.close();
+    }
+  });
   it('requires explicit approval above the threshold, bound to the quote and task', () => {
     let now = 1740000000;
     const p = config({ ...env, APPROVAL_ABOVE_ATOMIC: '999' });

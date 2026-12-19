@@ -2,6 +2,40 @@
 
 2026-12-19 · Base Sepolia only · Mainnet DISABLED
 
+## Local regression checks
+
+The starting commit `ae1be8eafa32d61027b7e5161e23ed7966fabaab` matched remote main and the [successful hosted run](https://github.com/suiee8/402x/actions/runs/50489703584). The local candidate has no hosted result.
+
+### Simulation
+
+Windows passed `npm ci --ignore-scripts` and `npm run verify` with Node 26.15.1 and npm 11.21.3. All 312 tests in 21 files, the four-worker reservation exercise and the disposable development input check passed. Coverage reached 95.86% of lines (928/968), 98.19% of branches (545/555), 95.55% of statements and 91.79% of functions. The three-file approval regression command passed all 21 cases.
+
+The previous code failed 14 new cases covering approval consumption, changes to accounting rows and conflicting receipt evidence. Two more simulations showed a stop followed by a resume during an unsigned network read could let the interrupted task proceed. All 16 cases now pass. Three additional cases check compatibility with older logs and enforce approval rules around model preload. The tests use temporary stores and simulated settlement.
+
+The isolated Linux CI image passed the same suite with networking disabled, no host mounts and a read-only root. It generated a 271-component SBOM. The receipt polling test checks ten missing receipts and nine 1,500 ms delays. Only the test replaces the delay function. The real transport timeout and production polling limits remain unchanged.
+
+All 17 direct registry releases, download locations and integrity values matched. The lockfile check covered 272 pins. npm audit and OSV reported no findings, npm verified 246 signatures and 92 attestations, and the local SBOM contained 271 components. Trivy reported zero high or critical runtime findings with its 2026-12-18 19:11 UTC database. Gitleaks passed the history and candidate scans. Generated files remain local.
+
+### Read-only checks and cached dry run
+
+On the original desktop-linux engine, both stores agreed on payer, purchase, nonce, amount and transaction. The rebuilt runtime accepted the existing 21-event history. Compose checks, live namespace probes and the two networkless relay shutdown tests passed. The doctor checked the unsigned challenge and reported 19,999,000 atomic units at Base Sepolia block 73834082. The local Qwen 2.5 0.5B model loaded successfully.
+
+The keyless inspector confirmed the original receipt before and after the dry run. The cached Mumbai example cost zero and added one audit event. Integrity passed for 22 events with no alerts. The buyer remained `COMPLETED` with no open authorization or approval and 99,000 units remaining on the settlement day.
+
+### Settlement
+
+No new authorization, submission or transfer occurred. The original [Base Sepolia transaction](https://sepolia.basescan.org/tx/0xf1e57b21279c26e4f1cb07d8dbeb5ebfb43113ad7f4663b8539a7aa22efe44d9) predates these changes. The revised seller was exercised offline with simulated settlement.
+
+## Follow-up after ae1be8e
+
+**PASS** for the local Linux CI image. Clean install, registry signatures, npm audit, isolated compilation, lint, formatting, development and worker checks, coverage suite and a 271-component SBOM completed successfully. Native macOS and fresh live settlement on this revision remain unverified.
+
+**PASS** on Windows for `npm run verify` with 293 tests in 21 files plus the in-memory development handoff and four-worker reservation exercise. Coverage reached 95.76% lines (904/944), 98.11% branches (520/530), 95.44% statements and 91.48% functions. OSV found no issues in 271 lockfile packages and the Git history scan found no leaks. The networkless setup probe verified the scoped development input using disposable identities. The CLI rehearsal used simulated child processes. GitHub results for the earlier revision cover only its committed tree.
+
+The [original prompt review](PHASE1_AUDIT.md) records the local changes and command verification scope. The current doctor passed at block 73822553 with 19,999,000 atomic units. The keyless proof matched the single original settlement. The cached report added one audit event, bringing the total to 21. Both journals still matched, no additional payment was made and all services stopped cleanly. Trivy reported zero high or critical findings in the rebuilt image using its cached vulnerability database.
+
+## Previous published results
+
 ## Offline simulation and build
 
 **PASS** on Windows with Node 26.15.1 and npm 11.21.3 for `5952fba` and `d245c2b`. The locked `npm ci --ignore-scripts` installation succeeded. `npm run verify` passed strict types, lint, formatting, build, a four-worker SQLite reservation race and 285 Vitest tests across 20 files. The local formatting check initially detected mixed line endings in two documentation files. Both passed after formatting.

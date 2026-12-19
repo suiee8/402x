@@ -53,7 +53,7 @@
     "security:image": "trivy image --scanners vuln --severity HIGH,CRITICAL --exit-code 1 x402-phase1-runtime:local",
     "security:check": "node scripts/check-lock.mjs && npm run security:audit && npm run security:osv && npm run security:secrets",
     "security:sbom": "node scripts/sbom.mjs",
-    "verify": "npm run typecheck && npm run lint && npm run format:check && npm run build && node scripts/check-workers.mjs && npm run test:coverage"
+    "verify": "npm run typecheck && npm run lint && npm run format:check && npm run build && node scripts/check-dev-key.mjs && node scripts/check-workers.mjs && npm run test:coverage"
   },
   "dependencies": {
     "@x402/core": "2.34.0",

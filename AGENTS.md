@@ -2,7 +2,9 @@
 
 Read [docs/HANDOFF.md](docs/HANDOFF.md) and [docs/PROGRESS.md](docs/PROGRESS.md) before changing the payment path. Continue from the checked-out Git history and update the handoff after a verified milestone.
 
-Phase 1 has one verified Base Sepolia settlement. The latest checkpoints also cover expired approvals, interactive confirmations and relay shutdown. Read [test results](docs/TEST_RESULTS.md) and the [original prompt comparison](docs/HANDOFF.md#original-prompt-comparison) for verification scope. Start further implementation only when the operator requests it.
+Phase 1 has one verified Base Sepolia settlement. Read [test results](docs/TEST_RESULTS.md) and the [original prompt comparison](docs/HANDOFF.md#original-prompt-comparison) for verification scope. Start further implementation only when the operator requests it.
+
+For a repeat with uncertain settlement, expect `REVIEW_REQUIRED` and a keyless inspection before any model or payment call. The inspection leaves accounting untouched. Only explicit reconciliation can apply the proof. Never use a fresh task to work around the two-attempt unpaid request limit. Development key provisioning is exclusively for a new installation. Never use it with this installation or supply wallet material to an assistant.
 
 On resumption, check `git status -sb`, `git log -3 --oneline`, `git rev-parse HEAD` and `git ls-remote origin refs/heads/main`. Compare the full SHA with the [Phase 1 run](https://github.com/suiee8/402x/actions/workflows/phase1.yml). Documentation commits can follow the implementation checkpoint. Preserve unrelated edits.
 

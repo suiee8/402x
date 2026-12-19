@@ -35,11 +35,19 @@ it.each([
   { logs: [transfer, used, used] },
   { logs: [transfer, { ...used, address: seller }] },
   { logs: [{ ...transfer, removed: true }, used] },
+  { logs: [{ ...transfer, transactionHash: nonce }, used] },
+  { logs: [transfer, { ...used, blockHash: tx }] },
+  { logs: [transfer, { ...used, blockNumber: '0x43' }] },
+  { blockHash: '0x' + '0'.repeat(64) },
   { logs: [{ ...transfer, topics: [TRANSFER, pad(buyer.address), pad(TOKEN)] }, used] },
   { logs: [{ ...transfer, data: numberToHex(1001n, { size: 32 }) }, used] },
   { logs: [transfer, { ...used, topics: [USED, pad(buyer.address), tx] }] },
 ])('rejects incorrect or ambiguous on-chain evidence %#', (change) => {
   expect(() => verifyReceipt({ ...receipt, ...change }, policy, tx, nonce)).toThrow();
+});
+it('rejects a placeholder transaction even when the RPC repeats it', () => {
+  const zero = numberToHex(0, { size: 32 });
+  expect(() => verifyReceipt({ ...receipt, transactionHash: zero }, policy, zero, nonce)).toThrow();
 });
 it.each([
   { payer: seller },

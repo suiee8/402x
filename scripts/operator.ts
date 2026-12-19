@@ -6,7 +6,7 @@ import { createInterface } from 'node:readline/promises';
 import { formatUnits } from 'viem';
 import { z } from 'zod';
 import { executeTask } from '../apps/buyer/src/executor.js';
-import { DEMO_TASK } from '../apps/buyer/src/controller.js';
+import { DEMO_TASK, intent } from '../apps/buyer/src/controller.js';
 import { config, keys, NETWORK, TOKEN, PRICE, type Policy } from '../packages/config/index.js';
 import {
   check,
@@ -131,6 +131,67 @@ export async function confirmControl(
   return control(action, approvedBinding);
 }
 
+type BuyerControl = (cmd: 'status' | 'inspect-repeat') => unknown;
+export function repeatStatus(control: BuyerControl, status = control('status')) {
+  const current = z.object({ state: z.string().nullable(), unresolved: z.boolean() }).parse(status);
+  if (
+    !current.unresolved &&
+    current.state !== 'SETTLED' &&
+    current.state !== 'PAID_DELIVERY_FAILED'
+  )
+    return null;
+  try {
+    return {
+      outcome: 'REVIEW_REQUIRED',
+      ...z
+        .object({
+          status: z.object({
+            state: z.string(),
+            unresolved: z.boolean(),
+            exposure: z.string(),
+            remaining: z.string(),
+          }),
+          confirmed: z.boolean(),
+          tx: hash32.optional(),
+          reason: z
+            .string()
+            .regex(/^[A-Z][A-Z0-9_]{1,63}$/)
+            .optional(),
+        })
+        .parse(control('inspect-repeat')),
+    };
+  } catch (error) {
+    return { outcome: 'REVIEW_REQUIRED', status: current, confirmed: false, reason: reason(error) };
+  }
+}
+
+const buyerStatus = z.object({ halted: z.boolean(), approval: approval.shape.approval.nullable() });
+
+// Preloading can outlast an approval. A cancelled or expired continuation must
+// never silently turn into a new task, even if the resource is unchanged.
+export function prepareBuyer(mode: Policy['mode'], control: BuyerControl, warm: () => void) {
+  const current = control('status');
+  const review = repeatStatus(control, current);
+  if (review) return { review };
+  const { halted, approval: active } = buyerStatus.parse(current);
+  check(!halted, 'HALTED');
+  if (active) {
+    check(active.authorized, 'APPROVAL_REQUIRED');
+    check(mode === 'testnet', 'APPROVAL_MODE_MISMATCH');
+  }
+  warm();
+  const refreshed = control('status');
+  const changed = repeatStatus(control, refreshed);
+  if (changed) return { review: changed };
+  const next = buyerStatus.parse(refreshed);
+  check(!next.halted, 'HALTED');
+  check(
+    active?.binding === next.approval?.binding && active?.authorized === next.approval?.authorized,
+    'APPROVAL_CHANGED',
+  );
+  return { previous: active?.task };
+}
+
 async function main() {
   const { p, parsed } = publicConfig(raw(), process.env, op === 'dry-run');
   const cliEnv = { ...process.env, ...parsed };
@@ -216,11 +277,14 @@ async function main() {
   if (op === 'e2e') check(p.liveOptIn, 'LIVE_TEST_DISABLED');
   const request = process.argv[3] ?? DEMO_TASK;
   check(op !== 'e2e' || request === DEMO_TASK, 'FIXED_E2E_TASK');
-  warm();
+  intent(request);
+  const { previous, review } = prepareBuyer(p.mode, control, warm);
+  if (review) {
+    output(review);
+    process.exitCode = 2;
+    return;
+  }
   const initial = op === 'e2e' ? before.parse(control('doctor')) : undefined;
-  const prior = approval.safeParse(control('status'));
-  const previous =
-    prior.success && prior.data.approval.authorized ? prior.data.approval.task : undefined;
   const tools = {
     plan: async (text: string) => run('planner', ai, 'plan', text),
     execute: async (args: unknown) =>

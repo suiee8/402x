@@ -33,7 +33,21 @@ it.each([false, true])(
       expect(attempts.filter((a) => a.status === 'fulfilled')).toHaveLength(1);
       for (const a of attempts)
         if (a.status === 'rejected')
-          expect(a.reason.message).toMatch(/^(RATE_LIMIT|DUPLICATE_PURCHASE)$/);
+          expect(a.reason.message).toMatch(
+            /^(RATE_LIMIT|DUPLICATE_PURCHASE|UNPAID_ATTEMPT_LIMIT)$/,
+          );
+      const claims = first.ledger
+        .log()
+        .filter(
+          (entry) =>
+            typeof entry === 'object' &&
+            entry &&
+            'event' in entry &&
+            entry.event === 'UNPAID_REQUEST' &&
+            'taskId' in entry &&
+            entry.taskId === task.taskId,
+        );
+      expect(claims).toHaveLength(2);
       for (const field of ['sign', 'submit', 'settles'] as const)
         expect(clients.reduce((n, c) => n + c.counts[field], 0)).toBe(1);
       expect(first.ledger.status()).toMatchObject({
@@ -108,3 +122,31 @@ it.each(['before signature', 'before submission'])('checks emergency stop %s', a
     ctx.ledger.close();
   }
 });
+
+it.each(['preflight', 'challenge'])(
+  'does not revive an interrupted %s after resume',
+  async (phase) => {
+    const ctx = fakeContext();
+    const send = ctx.net;
+    const task = demoTask();
+    try {
+      ctx.net = async (route, options) => {
+        const response = await send(route, options);
+        if (route === (phase === 'preflight' ? 'catalog' : 'paid') && !options?.authorization) {
+          ctx.ledger.stop();
+          ctx.ledger.resume();
+        }
+        return response;
+      };
+      await expect(purchase(ctx, task, plan)).rejects.toThrow('TASK_INTERRUPTED');
+      expect(ctx.counts).toMatchObject({ sign: 0, submit: 0, settles: 0 });
+      expect(ctx.ledger.status()).toMatchObject({
+        halted: false,
+        unresolved: false,
+        exposure: '0',
+      });
+    } finally {
+      ctx.ledger.close();
+    }
+  },
+);

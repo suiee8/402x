@@ -23,7 +23,7 @@ The local model selects a registered resource ID. The seller returns a 402 chall
 
 See [architecture](docs/ARCHITECTURE.md), [setup and troubleshooting](docs/TESTNET_SETUP.md), [policy settings](docs/SECURITY.md), [threat model](docs/THREAT_MODEL.md), [test results](docs/TEST_RESULTS.md), [incident response](docs/INCIDENT_RESPONSE.md) and [disabled migration plan](docs/MAINNET_CHECKLIST.md).
 
-The [live Base Sepolia test](https://sepolia.basescan.org/tx/0xf1e57b21279c26e4f1cb07d8dbeb5ebfb43113ad7f4663b8539a7aa22efe44d9) settled 0.001 test USDC on 2026-12-19. The duplicate returned the cached report with no extra payment. On the original machine, follow the resume path below and use dry-run for the report.
+The [live Base Sepolia test](https://sepolia.basescan.org/tx/0xf1e57b21279c26e4f1cb07d8dbeb5ebfb43113ad7f4663b8539a7aa22efe44d9) settled 0.001 test USDC on 2026-12-19. The duplicate returned the cached report with no extra payment. On the original machine, follow the resume path below and use dry-run for the report. For a section-by-section review, see the [Phase 1 audit](docs/PHASE1_AUDIT.md).
 
 Read [the handoff](docs/HANDOFF.md) for the last verified state and the specific work to resume. [Dependency verification](docs/VERIFIED_DEPENDENCIES.md) records the upstream references and versions.
 
@@ -99,6 +99,8 @@ Verify with `npm run payments:verify`, `npm run payments:status` and `npm run au
 The default test suite uses synthetic identities and simulated settlement. Only the separately authorized testnet command above can exercise the complete live test. Future real-money work requires the independent [migration gates](docs/MAINNET_CHECKLIST.md) and is disabled in this repository.
 
 ## Incident response
+
+If a repeat returns `REVIEW_REQUIRED` (exit code 2), inspect its status and reason. The CLI has stopped before planning or signing. An unsigned reservation needs local review. For an uncertain authorization, the inspector looks for on-chain proof without changing accounting. Even a confirmed transfer cannot recover missing weather data. Preserve the reservation until explicit reconciliation.
 
 Run `npm run emergency:stop` to block new spending. A signed authorization may still settle. Inspect `npm run audit:log` locally. Cancel only an unsigned reservation through `npm run payments:cancel`.
 

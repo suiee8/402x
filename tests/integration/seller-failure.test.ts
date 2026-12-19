@@ -23,6 +23,9 @@ it.each([
   'timeout',
   'invalid proof',
   'optional fields',
+  'conflicting verification',
+  'conflicting settlement',
+  'unapproved extension',
 ])('handles facilitator response %s without duplicate broadcast', async (fault) => {
   const journal = new SellerJournal(':memory:');
   const ctx = fakeContext(),
@@ -34,10 +37,16 @@ it.each([
       const r = await original(route, options);
       if (fault === 'invalid proof' && route === 'verify')
         return { ...r, body: '{"isValid":false}' };
+      if (fault === 'conflicting verification' && route === 'verify')
+        return { ...r, body: '{"isValid":true,"invalidMessage":"denied"}' };
       if (route !== 'settle') return r;
       if (fault === 'timeout') throw new Error('untrusted failure');
       const reply = result();
       switch (fault) {
+        case 'conflicting settlement':
+          return { ...r, body: JSON.stringify({ ...reply, errorMessage: 'failed' }) };
+        case 'unapproved extension':
+          return { ...r, body: JSON.stringify({ ...reply, extensions: { unexpected: true } }) };
         case 'zero hash':
           reply.transaction = ('0x' + '0'.repeat(64)) as typeof tx;
           break;
@@ -90,7 +99,9 @@ it.each([
     }
     expect(ctx.counts).toMatchObject({ sign: 1, submit: 1 });
     expect(calls).toEqual(
-      fault === 'invalid proof' ? ['supported', 'verify'] : ['supported', 'verify', 'settle'],
+      fault === 'invalid proof' || fault === 'conflicting verification'
+        ? ['supported', 'verify']
+        : ['supported', 'verify', 'settle'],
     );
   } finally {
     server.close();

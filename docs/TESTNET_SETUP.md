@@ -46,6 +46,18 @@ To retain the stopped containers for inspection as well as their volumes, run `d
 
 The status field `state` reports the last durable transition. The `approval` field reports whether a current grant or request is available. At expiry this field becomes null, even if the last stored state is `APPROVED` or `APPROVAL_PENDING`. The next permitted discovery records expiry. A new request above the threshold needs a new binding. For practice, run `npm test -- tests/integration/confirmation.test.ts` with disposable test state.
 
+### Local development fallback for a new installation
+
+Default setup generates a dedicated identity in an isolated container. For development only, an operator who already manages an unused, dedicated Base Sepolia test key can supply it once to the fresh initializer. Build first with `npm run build`. Have a trusted local secret manager launch `node scripts/setup.mjs dev` with process-scoped `BUYER_PRIVATE_KEY` and the independently checked public `X402_DEV_BUYER_ADDRESS`. Keep `WALLET_SECRET_FILE` unset. The normal installation needs neither variable.
+
+Never type a key into a command, use a primary wallet, store a key in a project file, or put these values in Compose, CI or chat. The initializer removes the variables before spawning children, checks the claimed public identity in the networkless wallet role and refuses existing stores. A host administrator can inspect process memory. Prefer the default generated identity. All subsequent signing still requires the protected vault and the registered buyer. This option must never be used to recover or replace an existing installation.
+
+### Platform notes
+
+Run npm commands on the host. The CLI invokes Docker Compose for the seller, relays, model, inspector and payment service. On Windows use PowerShell and Docker Desktop in Linux container mode. On Linux use Docker Engine with Compose v2. On macOS use Linux containers with Docker Desktop and ensure OpenSSL with `req -addext` support is on PATH. The POSIX commands are shared. Native macOS execution has not been rehearsed here.
+
+The [Base network settings](https://docs.base.org/get-started/connect-to-base) and [Circle testnet contract registry](https://developers.circle.com/stablecoins/usdc-contract-addresses) identify the network and token. Ordinary facilitator settlement requires no buyer-sent gas transaction. Do not buy or bridge assets.
+
 ## Troubleshooting
 
 | Symptom                                          | Action                                                                                                                                      |

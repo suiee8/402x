@@ -22,7 +22,7 @@ import {
 } from '../../../packages/shared/index.js';
 import { BaseReader } from './settlement.js';
 import { loadWallet } from './signer.js';
-import { reconcile } from './reconciliation.js';
+import { inspectRepeat, reconcile } from './reconciliation.js';
 import { purchase } from './service.js';
 import { validateChallenge } from './challenge.js';
 
@@ -69,6 +69,7 @@ export async function dispatch(
   const net = connect(),
     chain = new BaseReader(net, p);
   if (op === 'reconcile') return await reconcile(db, chain);
+  if (op === 'inspect-repeat') return await inspectRepeat(db, chain);
   if (op === 'audit-payment') {
     const a = db.authorization(),
       tx = hash32.parse(db.status().tx);
@@ -83,7 +84,7 @@ export async function dispatch(
         lifecycle[2]?.transaction === tx,
       'PAYMENT_AUDIT_MISMATCH',
     );
-    await chain.confirm(tx, a.nonce, a.startBlock);
+    db.checkSettlement(tx, await chain.confirm(tx, a.nonce, a.startBlock));
     return {
       tx,
       signed: count('SIGNED'),

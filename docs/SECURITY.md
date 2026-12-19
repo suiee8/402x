@@ -22,6 +22,14 @@ To lower a limit, first check `npm run payments:status` for outstanding exposure
 
 ## Storage and traffic
 
+The two unsigned requests to the protected endpoint are counted per task, including any retry and manual approval continuation. A SQLite transaction records each claim before sending. The limit survives a restart. Seller verification and settlement reject contradictory success and error fields, unexpected properties and unapproved facilitator extension data.
+
+A dry run cannot consume a granted testnet task's remaining request. The operator checks approval status on both sides of model preload. A grant that changes or expires during preload stops that invocation. A stop or cancellation recorded after discovery invalidates the interrupted request, including when the operator has already resumed.
+
+New audit events include a digest of the control, purchase, approval, reservation, authorization and delivery rows. The ledger checks the latest digest on open, during integrity verification and before writes. For logs predating this field, it checks the last recorded state and settled purchase evidence until the next event records a digest. The keyless receipt check also compares the charged amount and UTC settlement day with the verified chain evidence. An accounting mismatch requires [incident response](INCIDENT_RESPONSE.md). Keep the original stores intact.
+
+The optional [fresh development initializer](TESTNET_SETUP.md#local-development-fallback-for-a-new-installation) accepts a dedicated test identity once, validates the independently supplied address, and keeps the secret off child command lines and environment blocks. The ordinary runtime rejects host key variables.
+
 Normal startup opens existing buyer and seller databases. Bootstrap creates both stores separately from key generation. SQLite transactions, unique constraints and a hash-linked audit protect accounting across crashes. The append-only triggers detect ordinary editing and the hash chain detects inconsistent records. A machine administrator can replace the database, rewrite its hashes or restore an older snapshot. Keep independent public transaction evidence and compare it with the seller journal and audit.
 
 All application roles run as UID 65532 with dropped capabilities, read-only root filesystems and resource limits. The planner shares only Ollama's isolated network namespace. The payment service and seller use Unix sockets. Each relay resolves a fixed hostname, screens the address set and connects to one numeric address. TLS hostname verification stays in the caller. The relays themselves have outbound connectivity and form part of the trusted computing base. The public RPC can withhold or misreport chain data.

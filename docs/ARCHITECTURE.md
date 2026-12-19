@@ -55,6 +55,8 @@ flowchart TD
 
 ## Persistence and recovery
 
+Before model preload, a repeat with a reservation or a settled charge lacking delivery is routed to the inspector. It returns status and available chain evidence without changing the audit, delivery or spending records. The explicit reconciliation command uses the same proof checks and can finalize accounting. The two-request unpaid limit uses the existing hash-linked audit and requires no schema migration.
+
 Each relay runs as PID 1 in its own container. On SIGTERM the listener closes to new connections, and existing streams can finish under their existing 35-second idle limit. Compose allows 40 seconds before forced termination. The transport's shorter HTTP and handshake limits still apply. The shutdown test starts two temporary networkless containers and checks that each idle relay exits successfully.
 
 The CLI looks for an authorized, unconsumed approval before continuing a task. `Ledger.pending()` filters by lifecycle state and the current second. At expiry the CLI can start a newly requested task without inheriting the old deadline. Discovery records the `EXPIRED` transition in a transaction. The approval history remains in the audit. An above-threshold request must earn its own approval, and the ledger checks the binding and deadline again after the operator answers.

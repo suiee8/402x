@@ -27,12 +27,14 @@ export type Context = {
   wallet: () => Wallet;
   clock?: Clock;
 };
-async function unpaid(net: Transport) {
+async function unpaid(net: Transport, db: Ledger, task: Task) {
+  db.claimUnpaidAttempt(task);
   try {
     return await net('paid');
   } catch (e) {
     if (!(e instanceof GuardError) || !['TRANSPORT_FAILURE', 'CONNECT_TIMEOUT'].includes(e.code))
       throw e;
+    db.claimUnpaidAttempt(task);
     return net('paid');
   }
 }
@@ -48,7 +50,7 @@ export async function purchase(ctx: Context, task: Task, plan: unknown) {
     check(listing.status === 200, 'CATALOG_FAILURE');
     catalog.parse(parseJson(listing.body));
     const { balance, height } = await chain.preflight();
-    const reply = await unpaid(net);
+    const reply = await unpaid(net, db, task);
     const quote = validateChallenge(reply, p, clock());
     const { amount } = quote;
     const decision = evaluate(p, task, BigInt(db.status().exposure), balance, amount, clock());

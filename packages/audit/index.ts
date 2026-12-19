@@ -17,6 +17,57 @@ export function exposure(db: DatabaseSync, now: number): bigint {
   return BigInt(r.n);
 }
 const genesis = '0'.repeat(64);
+// The event chain alone cannot detect changes to the rows that enforce spending.
+// Hash the small, ordered set of durable control and purchase records in the same
+// transaction as each new event. No key, signature or raw delivery enters the log.
+function accountingDigest(db: DatabaseSync) {
+  return sha256(
+    JSON.stringify([
+      db.prepare('SELECT * FROM control ORDER BY id').all(),
+      db.prepare('SELECT * FROM purchases ORDER BY id').all(),
+      db.prepare('SELECT * FROM approvals ORDER BY id').all(),
+      db.prepare('SELECT * FROM reservations ORDER BY id').all(),
+      db.prepare('SELECT * FROM authorizations ORDER BY id').all(),
+      db.prepare('SELECT * FROM deliveries ORDER BY id').all(),
+    ]),
+  );
+}
+export function verifyAccounting(db: DatabaseSync) {
+  const head = db
+    .prepare(
+      "SELECT json_extract(body,'$.accountingDigest') AS digest FROM audit ORDER BY seq DESC LIMIT 1",
+    )
+    .get();
+  check(head, 'AUDIT_EMPTY');
+  if (head.digest !== null) {
+    check(head.digest === accountingDigest(db), 'ACCOUNTING_MISMATCH');
+    return;
+  }
+  // Existing installations predate the digest. Check their retained state and
+  // settlement evidence without rewriting historical events or migrating stores.
+  const conflict = db
+    .prepare(
+      `
+    WITH events AS (
+      SELECT seq, json_extract(body,'$.purchaseId') AS id, json_extract(body,'$.state') AS state,
+        json_extract(body,'$.event') AS event, json_extract(body,'$.transaction') AS tx,
+        json_extract(body,'$.amountAtomic') AS amount FROM audit
+    )
+    SELECT 1 FROM events e
+    LEFT JOIN purchases p ON p.id=e.id
+    LEFT JOIN reservations r ON r.id=e.id
+    LEFT JOIN authorizations a ON a.id=e.id
+    LEFT JOIN deliveries d ON d.id=e.id
+    WHERE (e.seq=(SELECT max(seq) FROM events WHERE id=e.id) AND e.state IS NOT p.state)
+      OR (e.event='SETTLED' AND (r.tx IS NOT e.tx OR r.settledDay IS NULL
+        OR r.amount IS NOT p.amount OR CAST(r.amount AS TEXT) IS NOT e.amount OR a.id IS NULL))
+      OR (e.event='COMPLETED' AND (a.sent IS NOT 1 OR d.id IS NULL OR p.state IS NOT 'COMPLETED'))
+    LIMIT 1
+  `,
+    )
+    .get();
+  check(!conflict, 'ACCOUNTING_MISMATCH');
+}
 export function verifyAudit(db: DatabaseSync) {
   let prev = genesis,
     seq = 0;
@@ -71,6 +122,7 @@ export function append(
           : 'PENDING'
       : 'NONE',
     state: row?.state ?? null,
+    accountingDigest: accountingDigest(db),
     transaction: tx === null ? null : hash32.parse(tx),
     verified: tx !== null,
   });

@@ -2,6 +2,7 @@ import { readFileSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'no
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { DatabaseSync } from 'node:sqlite';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { expect, it, vi } from 'vitest';
 import { numberToHex, encodeAbiParameters, pad } from 'viem';
 import { z } from 'zod';
@@ -15,11 +16,11 @@ import {
 import { purchase } from '../../apps/payment-service/src/service.js';
 import { SellerJournal } from '../../apps/seller/src/facilitator.js';
 import { listing } from '../../apps/seller/src/resources.js';
-import { publicConfig, publicFields } from '../../scripts/operator.js';
+import { prepareBuyer, publicConfig, publicFields, repeatStatus } from '../../scripts/operator.js';
 import { config, environment, validateSetup, CHAIN, TOKEN } from '../../packages/config/index.js';
 import { Ledger } from '../../packages/ledger/index.js';
 import type { Transport } from '../../packages/network/index.js';
-import { GuardError, nowSec } from '../../packages/shared/index.js';
+import { GuardError, nowSec, sha256 } from '../../packages/shared/index.js';
 import {
   demoTask,
   env,
@@ -30,6 +31,13 @@ import {
   challenge,
   nonce,
 } from '../fixtures/data.js';
+
+// Fake global timers do not advance the promise-based receipt poll delay.
+// Keep the real poll loop and check every requested delay without sleeping.
+vi.mock('node:timers/promises', async (original) => ({
+  ...(await original<typeof import('node:timers/promises')>()),
+  setTimeout: vi.fn(async () => undefined),
+}));
 
 const template = readFileSync('.env.example', 'utf8');
 const dry = config({ ...env, EXECUTION_MODE: 'dry-run' });
@@ -56,6 +64,97 @@ it('pins local identities, limits and dry defaults across host and service confi
   );
 });
 
+it('keeps the remaining approved request for the original testnet continuation', async () => {
+  const dir = mkdtempSync(join(tmpdir(), '402x-approval-'));
+  const file = join(dir, 'buyer.sqlite');
+  const settings = { ...env, APPROVAL_ABOVE_ATOMIC: '0' };
+  const live = fakeContext(config(settings), nowSec, file);
+  const preview = fakeContext(config({ ...settings, EXECUTION_MODE: 'dry-run' }), nowSec, file);
+  try {
+    const task = demoTask();
+    expect((await purchase(live, task, plan)).outcome).toBe('APPROVAL_REQUIRED');
+    live.ledger.approve(live.ledger.pending()?.binding ?? '');
+    await expect(purchase(preview, task, plan)).rejects.toThrow('APPROVAL_MODE_MISMATCH');
+    expect(preview.counts.reads).toBe(0);
+    expect((await purchase(live, task, plan)).outcome).toBe('CONFIRMED');
+    expect(live.counts).toEqual({ reads: 2, sign: 1, submit: 1, settles: 1 });
+  } finally {
+    preview.ledger.close();
+    live.ledger.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+it('stops before model preload on a pending approval, a dry continuation or a halt', () => {
+  const db = new Ledger(':memory:', config({ ...env, APPROVAL_ABOVE_ATOMIC: '0' }));
+  const control = () => db.status();
+  const warm = vi.fn();
+  try {
+    const task = demoTask();
+    db.reserve(task, 'a'.repeat(64), 1000n, 2000n);
+    expect(() => prepareBuyer('testnet', control, warm)).toThrow('APPROVAL_REQUIRED');
+    db.approve(db.pending()?.binding ?? '');
+    expect(() => prepareBuyer('dry-run', control, warm)).toThrow('APPROVAL_MODE_MISMATCH');
+    expect(warm).not.toHaveBeenCalled();
+    expect(prepareBuyer('testnet', control, warm)).toEqual({ previous: task });
+    db.stop();
+    expect(() => prepareBuyer('testnet', control, warm)).toThrow('HALTED');
+    expect(warm).toHaveBeenCalledOnce();
+  } finally {
+    db.close();
+  }
+});
+
+it('will not switch to a new task when the grant expires during preload', () => {
+  let now = nowSec();
+  const db = new Ledger(':memory:', config({ ...env, APPROVAL_ABOVE_ATOMIC: '0' }), () => now);
+  try {
+    db.reserve(demoTask(now), 'a'.repeat(64), 1000n, 2000n);
+    db.approve(db.pending()?.binding ?? '');
+    expect(() =>
+      prepareBuyer(
+        'testnet',
+        () => db.status(),
+        () => {
+          now += 90;
+        },
+      ),
+    ).toThrow('APPROVAL_CHANGED');
+    expect(db.pending()).toBeNull();
+    expect(db.status().exposure).toBe('0');
+  } finally {
+    db.close();
+  }
+});
+
+it.each([
+  'UPDATE reservations SET amount=1',
+  "UPDATE reservations SET settledDay='2000-01-01'",
+  'DELETE FROM reservations',
+  'UPDATE authorizations SET sent=0',
+  'DELETE FROM authorizations',
+  "UPDATE purchases SET state='CANCELLED'",
+  'DELETE FROM deliveries',
+  'DELETE FROM deliveries; DELETE FROM authorizations; DELETE FROM reservations; DELETE FROM purchases',
+])('rejects a change to completed accounting despite an intact event chain (%s)', async (sql) => {
+  const dir = mkdtempSync(join(tmpdir(), '402x-inconsistent-'));
+  const file = join(dir, 'buyer.sqlite');
+  const ctx = fakeContext(policy, nowSec, file);
+  try {
+    expect((await purchase(ctx, demoTask(), plan)).outcome).toBe('CONFIRMED');
+    ctx.ledger.close();
+    const raw = new DatabaseSync(file);
+    try {
+      raw.exec(sql);
+    } finally {
+      raw.close();
+    }
+    expect(() => new Ledger(file, policy).close()).toThrow('ACCOUNTING_MISMATCH');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 it('refuses absent, empty, rebound and tampered stores without resetting them', () => {
   const dir = mkdtempSync(join(tmpdir(), '402x-check-'));
   const file = join(dir, 'buyer.sqlite'),
@@ -76,6 +175,48 @@ it('refuses absent, empty, rebound and tampered stores without resetting them', 
       raw.close();
     }
     expect(() => new Ledger(file, policy)).toThrow('AUDIT_INTEGRITY');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+it('checks pre-digest ledgers without rewriting history and refuses a changed charge', async () => {
+  const dir = mkdtempSync(join(tmpdir(), '402x-existing-'));
+  const file = join(dir, 'buyer.sqlite');
+  const ctx = fakeContext(policy, nowSec, file);
+  try {
+    expect((await purchase(ctx, demoTask(), plan)).outcome).toBe('CONFIRMED');
+    ctx.ledger.close();
+    const raw = new DatabaseSync(file);
+    try {
+      // Reproduce the old wire format in this disposable fixture only.
+      const events = raw
+        .prepare(
+          "SELECT seq,json_remove(body,'$.accountingDigest') AS body FROM audit ORDER BY seq",
+        )
+        .all();
+      raw.exec('DROP TRIGGER audit_immutable');
+      let prev = '0'.repeat(64);
+      for (const event of events) {
+        const hash = sha256(prev + '|' + event.seq + '|' + event.body);
+        raw
+          .prepare('UPDATE audit SET body=?,prev=?,hash=? WHERE seq=?')
+          .run(String(event.body), prev, hash, Number(event.seq));
+        prev = hash;
+      }
+      const check = new Ledger(file, dry);
+      try {
+        expect(check.integrity()).toEqual({ events: events.length, head: prev });
+        raw.exec('UPDATE reservations SET amount=1');
+        expect(() => check.integrity()).toThrow('ACCOUNTING_MISMATCH');
+        expect(() => check.start(demoTask())).toThrow('ACCOUNTING_MISMATCH');
+        expect(raw.prepare('SELECT count(*) n FROM audit').get()?.n).toBe(events.length);
+      } finally {
+        check.close();
+      }
+    } finally {
+      raw.close();
+    }
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -240,6 +381,117 @@ it('independently checks the settled audit and detects an inconsistent event seq
   }
 });
 
+it('routes incomplete purchases to the keyless inspector before invoking the planner', () => {
+  for (const [state, unresolved] of [
+    ['SETTLED', false],
+    ['PAID_DELIVERY_FAILED', false],
+    ['SIGNING', true],
+  ] as const) {
+    const status = { state, unresolved, exposure: '1000', remaining: '99000' };
+    const inspect = vi.fn((cmd: string) =>
+      cmd === 'status' ? status : { status, confirmed: true, tx },
+    );
+    expect(repeatStatus(inspect)).toMatchObject({
+      outcome: 'REVIEW_REQUIRED',
+      confirmed: true,
+      tx,
+      status,
+    });
+    expect(inspect.mock.calls).toEqual([['status'], ['inspect-repeat']]);
+    expect(
+      repeatStatus((cmd) => {
+        if (cmd === 'status') return status;
+        throw new GuardError('DOCKER_TIMEOUT');
+      }),
+    ).toMatchObject({ outcome: 'REVIEW_REQUIRED', confirmed: false, reason: 'DOCKER_TIMEOUT' });
+  }
+  expect(repeatStatus(() => ({ state: 'COMPLETED', unresolved: false }))).toBeNull();
+});
+
+it('previews a lost response without changing the ledger, signing or resubmitting', async () => {
+  const ctx = fakeContext();
+  const send = ctx.net;
+  ctx.net = async (route, opts) => {
+    const reply = await send(route, opts);
+    if (opts?.authorization) throw new GuardError('TRANSPORT_FAILURE');
+    return reply;
+  };
+  try {
+    await expect(purchase(ctx, demoTask(), plan)).rejects.toThrow('TRANSPORT_FAILURE');
+    const db = ctx.ledger;
+    const prior = db.status(),
+      audit = db.integrity();
+    const latest = { ...block, number: '0xb', timestamp: numberToHex(nowSec()) };
+    const read = (answers: unknown[]) =>
+      dispatch('inspect-repeat', db, dry, undefined, () => rpcQueue(answers));
+    await expect(read([chain, latest, []])).resolves.toMatchObject({
+      status: prior,
+      confirmed: false,
+      reason: 'NO_SETTLEMENT_PROOF',
+    });
+    await expect(
+      read([
+        chain,
+        latest,
+        [{ transactionHash: tx }],
+        chain,
+        receipt(db.authorization().nonce),
+        latest,
+        block,
+        word(1),
+      ]),
+    ).resolves.toMatchObject({
+      status: prior,
+      confirmed: true,
+      tx,
+    });
+    expect(db.integrity()).toEqual(audit);
+    expect(db.status()).toEqual(prior);
+    expect(ctx.counts).toMatchObject({ sign: 1, submit: 1 });
+  } finally {
+    ctx.ledger.close();
+  }
+});
+
+it('checks a settled charge without delivery and leaves unsigned reservations alone', async () => {
+  const ctx = fakeContext();
+  try {
+    const db = ctx.ledger;
+    const t = demoTask();
+    db.reserve(t, 'a'.repeat(64), 1000n, 1000n);
+    const inspect = () =>
+      dispatch('inspect-repeat', db, dry, undefined, () =>
+        rpcQueue([
+          chain,
+          receipt(nonce),
+          { ...block, number: '0xb', timestamp: numberToHex(nowSec()) },
+          block,
+          word(1),
+        ]),
+      );
+    await expect(inspect()).resolves.toMatchObject({
+      confirmed: false,
+      reason: 'UNSIGNED_RESERVATION',
+    });
+    db.beginSigning(t, nonce, nowSec() + 60, 5n);
+    db.signed();
+    db.submitting(t, nonce);
+    db.pendingSettlement(tx);
+    db.settled(tx, nowSec());
+    db.deliver(null);
+    const prior = db.integrity();
+    await expect(inspect()).resolves.toMatchObject({
+      confirmed: true,
+      tx,
+      status: { state: 'PAID_DELIVERY_FAILED' },
+    });
+    expect(db.integrity()).toEqual(prior);
+    expect(db.cached()).toBeNull();
+  } finally {
+    ctx.ledger.close();
+  }
+});
+
 it('requires a later head and the canonical receipt block even after inclusion', async () => {
   const reader = new BaseReader(
     rpcQueue([chain, receipt(nonce), { ...block, number: '0xb' }, { ...block, hash: nonce }]),
@@ -261,15 +513,10 @@ it('requires a later head and the canonical receipt block even after inclusion',
 it('stops polling after ten missing receipts and bounds nonce discovery to the initial range', async () => {
   const queries = vi.fn(rpcQueue([chain, ...Array(10).fill(null)]));
   const reader = new BaseReader(queries, policy);
-  vi.useFakeTimers();
-  try {
-    const result = expect(reader.confirm(tx, nonce, 10n)).rejects.toThrow('CONFIRMATION_TIMEOUT');
-    await vi.runAllTimersAsync();
-    await result;
-    expect(queries).toHaveBeenCalledTimes(11);
-  } finally {
-    vi.useRealTimers();
-  }
+  vi.mocked(sleep).mockClear();
+  await expect(reader.confirm(tx, nonce, 10n)).rejects.toThrow('CONFIRMATION_TIMEOUT');
+  expect(queries).toHaveBeenCalledTimes(11);
+  expect(vi.mocked(sleep).mock.calls).toEqual(Array.from({ length: 9 }, () => [1500]));
   const logs = vi.fn(
     rpcQueue([chain, { ...block, number: '0x1000', timestamp: numberToHex(nowSec()) }, []]),
   );

@@ -16,7 +16,7 @@ import {
   type Task,
   type Weather,
 } from '../shared/index.js';
-import { append, exposure, utcDay, verifyAudit } from '../audit/index.js';
+import { append, exposure, utcDay, verifyAccounting, verifyAudit } from '../audit/index.js';
 import { approvalBinding } from '../approvals/index.js';
 
 const graph = {
@@ -69,7 +69,7 @@ export class Ledger {
             .prepare('INSERT INTO control(id,buyer,seller,lastTime,version) VALUES(1,?,?,?,1)')
             .run(policy.buyer, policy.recipient, this.time());
           append(this.db, policy, this.time(), 'INITIALIZED');
-        });
+        }, 'initialize');
       }
       check(this.db.prepare('PRAGMA quick_check').get()?.quick_check === 'ok', 'LEDGER_CORRUPT');
       this.integrity();
@@ -81,9 +81,11 @@ export class Ledger {
   close() {
     this.db.close();
   }
-  private transaction<T>(fn: () => T): T {
-    this.db.exec('BEGIN IMMEDIATE');
+  private transaction<T>(fn: () => T, mode: 'write' | 'read' | 'initialize' = 'write'): T {
+    if (mode === 'read' && this.db.isTransaction) return fn();
+    this.db.exec(mode === 'read' ? 'BEGIN' : 'BEGIN IMMEDIATE');
     try {
+      if (mode === 'write') verifyAccounting(this.db);
       const result = fn();
       this.db.exec('COMMIT');
       return result;
@@ -101,10 +103,12 @@ export class Ledger {
     return c;
   }
   integrity() {
-    this.control();
-    const audit = verifyAudit(this.db);
-    check(audit.events >= 1, 'AUDIT_EMPTY');
-    return audit;
+    return this.transaction(() => {
+      this.control();
+      const audit = verifyAudit(this.db);
+      verifyAccounting(this.db);
+      return audit;
+    }, 'read');
   }
   private checkOpen() {
     const c = this.control(),
@@ -156,7 +160,7 @@ export class Ledger {
       SELECT json_extract(body,'$.time') AS time, json_extract(body,'$.event') AS event,
         json_extract(body,'$.purchaseId') AS purchaseId
       FROM audit WHERE json_extract(body,'$.event') NOT IN (
-        'INITIALIZED','DISCOVERY','DRY_RUN','CREATED','CHALLENGE_VALIDATED','APPROVAL_PENDING',
+        'INITIALIZED','DISCOVERY','UNPAID_REQUEST','DRY_RUN','CREATED','CHALLENGE_VALIDATED','APPROVAL_PENDING',
         'APPROVED','RESERVED','SIGNING','SIGNED','SUBMITTING','SETTLEMENT_PENDING','SETTLED',
         'DELIVERY_VALIDATED','COMPLETED','CACHE_HIT','OPERATOR_RESUME'
       ) OR json_extract(body,'$.remainingAtomic') = '0'
@@ -165,8 +169,12 @@ export class Ledger {
       .all();
   }
   status() {
+    return this.transaction(() => this.statusSnapshot(), 'read');
+  }
+  private statusSnapshot() {
+    const now = this.time();
     const p = this.p,
-      spent = exposure(this.db, this.time());
+      spent = exposure(this.db, now);
     const r = this.db
       .prepare('SELECT tx,settledDay FROM reservations WHERE id=?')
       .get(p.purchaseId);
@@ -177,7 +185,7 @@ export class Ledger {
       tx: r?.tx ?? null,
       exposure: spent.toString(),
       remaining: (p.day - spent).toString(),
-      day: utcDay(this.time()),
+      day: utcDay(now),
       unresolved: !!r && !r.settledDay,
       approval: this.pending(),
     };
@@ -234,7 +242,12 @@ export class Ledger {
       if (state === 'APPROVAL_PENDING' || state === 'APPROVED') {
         const a = this.approvalRecord();
         if (a && now >= a.expires) this.transition('EXPIRED');
-        else check(state === 'APPROVED' && task.taskId === this.task().taskId, 'APPROVAL_REQUIRED');
+        else {
+          check(state === 'APPROVED' && task.taskId === this.task().taskId, 'APPROVAL_REQUIRED');
+          check(p.mode === 'testnet', 'APPROVAL_MODE_MISMATCH');
+          const row = this.row();
+          check(row?.policy === p.digest && row.task === JSON.stringify(task), 'INTENT_CHANGED');
+        }
       } else
         check(
           !state || ['EXPIRED', 'CANCELLED', 'DENIED', 'FAILED_BEFORE_SIGNING'].includes(state),
@@ -245,6 +258,41 @@ export class Ledger {
       this.db.prepare('INSERT INTO attempts(ts,purchase) VALUES(?,?)').run(now, p.purchaseId);
       append(this.db, p, now, 'DISCOVERY', task.taskId);
       return null;
+    });
+  }
+  private checkDiscovery(task: Task) {
+    // A stop and a subsequent resume may both happen during a single network
+    // read. The current halt flag alone cannot distinguish that stale task.
+    const interrupted = this.db
+      .prepare(
+        `
+        SELECT 1 FROM audit WHERE seq > (
+          SELECT min(seq) FROM audit WHERE json_extract(body,'$.taskId') = ?
+            AND json_extract(body,'$.event') = 'DISCOVERY'
+        ) AND json_extract(body,'$.event') IN ('EMERGENCY_STOP','CANCELLED')
+        LIMIT 1
+      `,
+      )
+      .get(task.taskId);
+    check(!interrupted, 'TASK_INTERRUPTED');
+  }
+  claimUnpaidAttempt(task: Task) {
+    this.transaction(() => {
+      const now = this.checkOpen();
+      validTask(task, now);
+      this.checkDiscovery(task);
+      // Persist the claim before I/O. Retries and approval continuations share
+      // the two attempts across restarts and concurrent workers.
+      const row = this.db
+        .prepare(
+          `
+        SELECT count(*) AS n FROM audit
+        WHERE json_extract(body,'$.taskId') = ? AND json_extract(body,'$.event') = 'UNPAID_REQUEST'
+      `,
+        )
+        .get(task.taskId);
+      check(typeof row?.n === 'number' && row.n < 2, 'UNPAID_ATTEMPT_LIMIT');
+      append(this.db, this.p, now, 'UNPAID_REQUEST', task.taskId);
     });
   }
   private approvalRecord() {
@@ -292,6 +340,7 @@ export class Ledger {
         p = this.p,
         id = p.purchaseId;
       check(p.mode === 'testnet', 'DRY_RUN');
+      this.checkDiscovery(task);
       ID.parse(challenge);
       const decision = evaluate(p, task, exposure(this.db, now), balance, amount, now);
       const prior = this.state();
@@ -414,6 +463,15 @@ export class Ledger {
       startBlock: BigInt(a.startBlock),
       sent: a.sent === 1,
     };
+  }
+  checkSettlement(tx: string, blockTime: number) {
+    const row = this.db
+      .prepare('SELECT amount,tx,settledDay FROM reservations WHERE id=?')
+      .get(this.p.purchaseId);
+    check(
+      row?.tx === tx && row.amount === Number(this.p.price) && row.settledDay === utcDay(blockTime),
+      'ACCOUNTING_MISMATCH',
+    );
   }
   failure(task: Task, code: string) {
     this.transaction(() => {

@@ -1,0 +1,23 @@
+# Phase 1 requirements review
+
+2026-12-19. Starting checkout [ae1be8e](https://github.com/suiee8/402x/actions/runs/50489703584) matched remote main with a clean tree and successful CI. The local changes below follow that checkout. Check the current commit and its own hosted run separately.
+
+## Original brief and evidence
+
+| Sections | Implementation and verification                                                                                                                                                                                                                                                                            |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1–5      | Base Sepolia only. The 17 direct registry versions and integrity values matched the lockfile. The [version record](VERIFIED_DEPENDENCIES.md) explains TypeScript compatibility and lists upstream specifications. The doctor checked chain, token and balance.                                             |
+| 6–7      | The [architecture](ARCHITECTURE.md) maps application roles, packages and Docker boundaries. The operator CLI implements the buyer entry point and the separately invoked live test. One lockfile covers the repository.                                                                                    |
+| 8–9      | Hard caps, single-use approvals, wallet identity, typed authorization and persistent reservations are exercised in policy, ledger, role and concurrency tests. The fresh development fallback passed matching and mismatched ephemeral identity tests in networkless containers without persistent mounts. |
+| 10–13    | The SDK, local HTTPS seller, buyer, independent chain checks, crash cases and approval terminal are exercised offline. Repeats with unresolved exposure initiate read-only inspection. Explicit reconciliation retains incomplete exposure.                                                                |
+| 14–17    | Pinned local inference, strict task grammar, validated catalog and weather schema, constrained HTTPS, relay address pinning and seller replay protection are covered by adversarial and integration tests.                                                                                                 |
+| 18–21    | Integrity pins, Gitleaks, npm audit, signatures, OSV, Trivy, SBOM, Compose checks, live network isolation and audit review are recorded in [test results](TEST_RESULTS.md) and the [threat model](THREAT_MODEL.md).                                                                                        |
+| 22–25    | See [progress](PROGRESS.md) and [operating guide](TESTNET_SETUP.md). Windows and Linux checks are distinct from the original live demonstration. No paid fallback or new funding.                                                                                                                          |
+| 26–29    | [Mainnet gates](MAINNET_CHECKLIST.md) remain closed. [Incident procedures](INCIDENT_RESPONSE.md) cover halted operation and reconciliation. Strict TypeScript, lint, formatting and locked builds form the offline gate.                                                                                   |
+| 30–32    | The [handoff](HANDOFF.md) records actual payment evidence. Only one historical transfer occurred. All later payment exercises used disposable state, read-only inspection or the existing cache.                                                                                                           |
+
+## Command verification boundaries
+
+The compiled CLI was exercised with isolated temporary configuration and simulated Docker and OpenSSL responses for setup, development import, certificate setup, wallet setup, sandbox start and shutdown, seller start, dry-run, buyer and the end-to-end command. These simulations check routing and output handling. They cannot attest to a new live payment. The current buyer and seller were also exercised with real local services and the original ledger in dry-run mode.
+
+Native macOS execution remains unverified on the Windows host. The original operator-authorized settlement predates the latest seller checks. A fresh transaction through this revision was deliberately excluded under the single-purchase restriction. The stricter facilitator responses were tested against controlled fixtures. Independent professional review and financial activation require separate human action. Mainnet execution is disabled.

@@ -12,6 +12,7 @@ import {
 import { createPrivateKey, X509Certificate } from 'node:crypto';
 import { networkInterfaces } from 'node:os';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
+import { developmentBuyer } from './dev-key.mjs';
 
 function ensure(value) {
   if (!value) throw new Error('BOOTSTRAP_GUARD');
@@ -29,17 +30,21 @@ function ensurePrivate(file) {
   const stat = statSync(file);
   ensure(stat.uid === process.getuid() && (stat.mode & 0o777) === 0o400 && stat.isFile());
 }
-function wallet() {
+function wallet(development) {
   chmodSync('/vault', 0o700);
   const file = '/vault/buyer.key',
     recipient = '/vault/seller.address';
-  if (!existsSync(file) && !existsSync(recipient)) {
+  const fresh =
+    !existsSync(file) && !existsSync(recipient) && !existsSync('/seller-state/receiver.key');
+  if (development) ensure(fresh);
+  if (fresh) {
+    const buyer = development ? developmentBuyer(readFileSync(0)) : generatePrivateKey();
     // Keep the demo receiving key outside the payment service in a separate offline archive.
     const receiver = generatePrivateKey();
     chmodSync('/seller-state', 0o700);
     writeNew('/seller-state/receiver.key', receiver);
     writeNew(recipient, privateKeyToAccount(receiver).address);
-    writeNew(file, generatePrivateKey());
+    writeNew(file, buyer);
   }
   ensurePrivate(file);
   ensurePrivate(recipient);
@@ -75,8 +80,8 @@ try {
   process.umask(0o077);
   ensure(process.getuid() === 65532 && Object.keys(networkInterfaces()).every((n) => n === 'lo'));
   const op = process.argv[2];
-  ensure(op === 'wallet' || op === 'certs');
-  process.stdout.write(JSON.stringify(op === 'wallet' ? wallet() : tls()) + '\n');
+  ensure(op === 'wallet' || op === 'dev-wallet' || op === 'certs');
+  process.stdout.write(JSON.stringify(op === 'certs' ? tls() : wallet(op === 'dev-wallet')) + '\n');
 } catch {
   process.stderr.write(
     'Secure initialization failed. Check volume permissions and existing state. No secrets returned.\n',

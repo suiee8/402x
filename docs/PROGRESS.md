@@ -1,5 +1,23 @@
 # Phase 1 verification checklist
 
+## Current local review
+
+Windows and isolated Linux verification passed 312 tests across 21 files. The [local regression record](TEST_RESULTS.md#local-regression-checks) separates simulated cases, read-only checks and the historical transfer. Hosted CI covers the published commit only.
+
+The [original brief review](PHASE1_AUDIT.md) follows the published `ae1be8e` checkpoint. The checklist below retains evidence from earlier milestones.
+
+- [x] Count both unpaid attempts across approval and continuation. Prove that an exhausted retry budget cannot reach the signer.
+- [x] Return locked status and inspect chain evidence before planning a repeat without a valid delivery. Preserve the original audit and exposure.
+- [x] Reject contradictory success responses and unapproved facilitator extensions.
+- [x] Check the one-time development fallback against a matching and mismatched synthetic identity in isolated memory.
+- [x] Test a changed peer, rebound DNS answer and correct pinned peer.
+- [x] Reject changed accounting rows on reopen and before writes. Verify older audit records and the mined UTC day.
+- [x] Preserve the approved task's last unpaid request during dry runs. Stop if the grant changes during model preload.
+- [x] Interrupt discovery across a stop and resume. Reject contradictory transaction and block metadata in receipt logs.
+- [x] Reverify the original receipt and cached report. The latest audit has 22 events. Both records matched after all four services stopped cleanly.
+
+## Historical milestone checklist
+
 - [x] Review protocol, dependency metadata, RPC and facilitator
 - [x] Reproducible locked build and safe defaults
 - [x] Deterministic financial policy and durable records

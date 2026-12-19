@@ -28,18 +28,29 @@ const supported = z.object({
     .array(z.object({ x402Version: z.number(), scheme: z.string(), network: z.string() }))
     .max(128),
 });
-const verified = z.object({
+// The demo enables no facilitator-side extensions. Never discard a conflicting
+// error or unfamiliar field when interpreting a positive result.
+const emptyMetadata = {
+  extensions: z.strictObject({}).nullish(),
+  extensionResponses: z.strictObject({}).nullish(),
+  extra: z.strictObject({}).nullish(),
+};
+const verified = z.strictObject({
+  ...emptyMetadata,
   isValid: z.literal(true),
   payer: accountAddress.nullish(),
   invalidReason: z.null().optional(),
+  invalidMessage: z.null().optional(),
 });
-const settled = z.object({
+const settled = z.strictObject({
+  ...emptyMetadata,
   success: z.literal(true),
   network: z.literal(NETWORK),
   transaction: hash32,
   payer: accountAddress.nullish(),
   amount: positiveAmount.nullish(),
   errorReason: z.null().optional(),
+  errorMessage: z.null().optional(),
 });
 export class SellerJournal {
   private readonly db: DatabaseSync;

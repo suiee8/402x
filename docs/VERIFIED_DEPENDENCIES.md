@@ -2,6 +2,8 @@
 
 2026-12-19 • local verification
 
+The review after `ae1be8e` compared all 17 direct registry releases and their integrity hashes with the lockfile. All matched. The installed SDK declarations support optional payer and amount fields. The seller now rejects contradictory errors on success. The [development handoff](TESTNET_SETUP.md#local-development-fallback-for-a-new-installation) uses existing viem code and process input. [Docker secret handling](https://docs.docker.com/compose/how-tos/use-secrets/) and [Node child process options](https://nodejs.org/api/child_process.html) inform the separation between the initializer and ordinary runtime.
+
 The follow-up verified 272 registry integrity pins, 246 registry signatures and 92 attestations. npm audit and OSV reported zero findings. The local CycloneDX inventory contained 271 components. Review [the verification record](TEST_RESULTS.md) for scope.
 
 The `5952fba` approval changes use the existing toolchain and Node's built-in terminal and stream APIs. A clean Windows install with lifecycle scripts disabled added 246 packages. The authoritative versions remain in [package.json](../package.json) and [the lockfile](../package-lock.json). The 272 integrity entries include platform-specific packages.

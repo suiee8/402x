@@ -18,7 +18,7 @@ COPY --from=deps --chown=65532:65532 /empty /seller
 USER 65532:65532
 
 FROM sandbox AS bootstrap
-COPY infra/containers/bootstrap.mjs ./
+COPY infra/containers/bootstrap.mjs infra/containers/dev-key.mjs ./
 CMD ["bootstrap.mjs"]
 
 FROM sandbox AS runtime

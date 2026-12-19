@@ -11,6 +11,8 @@
 
 ## Decision by state
 
+On a repeated buyer command, `REVIEW_REQUIRED` reports the observed status before planning. A keyless inspection checks a known hash or the original nonce, where available. Its result is informational. If the inspector is unavailable, the CLI returns the known status and a sanitized error. Use the explicit reconciliation procedure above after examining the incident. A failed unsigned attempt or expired approval cannot authorize transmission.
+
 | Observed state                                                   | Operator action                                                                                                                  |
 | ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
 | Pending approval, approved or reserved with signing excluded     | Stop cancels unsigned work. Use `npm run payments:cancel` interactively for an outstanding unsigned request.                     |

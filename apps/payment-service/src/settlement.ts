@@ -85,6 +85,9 @@ const evmLog = z.object({
   address: accountAddress,
   topics: z.array(hash32).max(4),
   data: z.string().max(16384),
+  transactionHash: hash32.optional(),
+  blockHash: hash32.optional(),
+  blockNumber: quantity.optional(),
   removed: z.literal(false).optional(),
 });
 const receipt = z.object({
@@ -102,7 +105,20 @@ function topic(hex: string) {
 }
 export function verifyReceipt(input: unknown, p: Policy, tx: Hex, nonce: Hex) {
   const record = receipt.parse(input);
-  check(record.transactionHash.toLowerCase() === tx.toLowerCase(), 'WRONG_TRANSACTION');
+  check(
+    BigInt(tx) !== 0n &&
+      BigInt(record.blockHash) !== 0n &&
+      record.transactionHash.toLowerCase() === tx.toLowerCase(),
+    'WRONG_TRANSACTION',
+  );
+  for (const log of record.logs) {
+    check(
+      (log.transactionHash === undefined || topic(log.transactionHash) === topic(tx)) &&
+        (log.blockHash === undefined || topic(log.blockHash) === topic(record.blockHash)) &&
+        (log.blockNumber === undefined || log.blockNumber === record.blockNumber),
+      'LOG_RECEIPT_MISMATCH',
+    );
+  }
   const logs = record.logs.filter((l) => l.address === TOKEN);
   const transfers = logs.filter(
     (l) =>

@@ -26,4 +26,6 @@ Paths below are relative to `tests/` unless stated otherwise. The checks use eph
 
 ## Residual exposure
 
+The latest regression checks include `adversarial/relay` for a changed peer and a rebound DNS answer, `integration/seller-failure` for conflicting facilitator success responses, `integration/operator` for read-only inspection and `unit/ledger` for attempts spanning approval. `scripts/check-dev-key.mjs` checks the one-time provisioning handoff without persistent wallet access.
+
 A compromised host can read keys and replace history. A compromised relay may deny service. A dishonest RPC may present a consistent false view. An issued signature may still settle while halted. L2 inclusion can be reorganized. Settlement cannot guarantee delivery. The immutable demo supports one resource and one buyer per ledger. Tests of other resource identities use synthetic policies. Independent review, stronger chain trust and production incident rehearsals are prerequisites for any future financial activation.
