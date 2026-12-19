@@ -55,6 +55,10 @@ flowchart TD
 
 ## Persistence and recovery
 
+Each relay runs as PID 1 in its own container. On SIGTERM the listener closes to new connections, and existing streams can finish under their existing 35-second idle limit. Compose allows 40 seconds before forced termination. The transport's shorter HTTP and handshake limits still apply. The shutdown test starts two temporary networkless containers and checks that each idle relay exits successfully.
+
+The CLI looks for an authorized, unconsumed approval before continuing a task. `Ledger.pending()` filters by lifecycle state and the current second. At expiry the CLI can start a newly requested task without inheriting the old deadline. Discovery records the `EXPIRED` transition in a transaction. The approval history remains in the audit. An above-threshold request must earn its own approval, and the ledger checks the binding and deadline again after the operator answers.
+
 The buyer and seller use independent SQLite files with WAL, full synchronization and unique constraints. Fresh setup creates both files in a keyless container after public identity provisioning. The runtime opens existing stores. The seller receiving key stays in an offline volume. The payment service alone mounts the buyer vault during normal operation. The keyless inspector can update local accounting during recovery.
 
 `RESERVED` can be cancelled before signing. From `SIGNING` onward an interrupted operation can have financial consequences. A failed submission or receipt check keeps the reservation. Reconciliation checks a supplied hash or searches by the original authorization nonce, then repeats receipt verification. Verified payment without usable data ends in `PAID_DELIVERY_FAILED`. The system bounds authorization and submission to one per purchase. A remote party can still fail to deliver after payment.

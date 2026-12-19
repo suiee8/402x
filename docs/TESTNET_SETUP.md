@@ -34,13 +34,17 @@ npm run audit:alerts
 
 Verify each result before advancing. For the original purchase expect COMPLETED, the [recorded receipt](HANDOFF.md), zero pending exposure, one signature, one submission and one settlement. The cached example is Mumbai, 29 °C, 72% humidity, partly cloudy. A cache read appends an event. The daily budget resets at UTC midnight. To stop services while retaining named volumes run `npm run sandbox:down`.
 
+To retain the stopped containers for inspection as well as their volumes, run `docker compose --env-file .env -f infra/compose.yaml stop seller ollama rpc-relay facilitator-relay`. The relay shutdown allowance is 40 seconds. Inspect exit codes with `docker compose --env-file .env -f infra/compose.yaml ps -a`. An idle relay should exit with code 0. Investigate forced termination before assuming a payment completed.
+
 ## Fresh, dedicated installation only
 
 1. Start with the committed template and an unused installation. Run `npm run setup` once. It builds isolated initialization roles, writes the two public addresses locally, creates both empty stores and pins a local certificate. The individual provisioning commands are `npm run wallet:create:testnet` and `npm run setup:certs`. Use the combined command for a fresh installation. If provisioning stops partway, preserve all volumes and inspect local state before taking further action.
 2. Obtain Base Sepolia test USDC using only the buyer public address at the [Circle faucet](https://faucet.circle.com/). The facilitator submits the transfer. Keep the receiving key offline. The doctor reads the on-chain token balance in atomic units.
 3. Select qwen2.5:0.5b on constrained hosts or qwen2.5:1.5b with sufficient memory. Run `npm run model:pull`, then `npm run sandbox:up`. The latter starts the seller, relays and model. `npm run seller:start` starts only the seller and relays.
 4. Check isolation, doctor, status and audit. A fresh `npm run buyer:dry-run` should report DRY_RUN at 1000 atomic units. A separately authorized first purchase requires the checks in the [README](../README.md#one-authorized-live-test). A completed installation always follows the existing-installation path.
-5. If a lower threshold requires approval, inspect the purchase and expiry. In a dedicated testnet-mode operator shell, run `npm run payments:approve -- BINDING` with the exact returned binding. Confirm the displayed terms interactively. Continue the original request within its deadline. The single-use approval expires within 90 seconds. Never repeat a payment after submission.
+5. If a lower threshold requires approval, inspect the purchase and expiry. In a dedicated testnet-mode operator shell, run `npm run payments:approve -- BINDING` with the exact returned binding. Review the payment terms and remaining budget, then type `APPROVE` only if they match. Redirection and generic answers are rejected. Continue the original request within its deadline. The single-use approval expires at the earlier of 90 seconds or the task deadline. Never repeat a payment after submission.
+
+The status field `state` reports the last durable transition. The `approval` field reports whether a current grant or request is available. At expiry this field becomes null, even if the last stored state is `APPROVED` or `APPROVAL_PENDING`. The next permitted discovery records expiry. A new request above the threshold needs a new binding. For practice, run `npm test -- tests/integration/confirmation.test.ts` with disposable test state.
 
 ## Troubleshooting
 

@@ -4,6 +4,8 @@
 
 The follow-up verified 272 registry integrity pins, 246 registry signatures and 92 attestations. npm audit and OSV reported zero findings. The local CycloneDX inventory contained 271 components. Review [the verification record](TEST_RESULTS.md) for scope.
 
+The `5952fba` approval changes use the existing toolchain and Node's built-in terminal and stream APIs. A clean Windows install with lifecycle scripts disabled added 246 packages. The authoritative versions remain in [package.json](../package.json) and [the lockfile](../package-lock.json). The 272 integrity entries include platform-specific packages.
+
 ## Protocol and trust references
 
 - Check the [Foundation](https://www.x402.org/), [protocol overview](https://docs.x402.org/), [v2 specification](https://github.com/x402-foundation/x402/blob/main/specs/x402-specification-v2.md) and [payment identifier](https://docs.x402.org/extensions/payment-identifier). Local uniqueness and the signed nonce enforce replay protection independently of the extension.

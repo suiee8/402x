@@ -2,7 +2,7 @@
 
 ## First actions for every incident
 
-1. The operator runs `npm run emergency:stop` and confirms `npm run emergency:status` shows a halt. Stop buyer automation. If storage or the host is suspect, isolate the machine and stop the sandbox. A halt cannot revoke an authorization already issued.
+1. The operator runs `npm run emergency:stop` and confirms `npm run emergency:status` shows a halt. Stop buyer automation. If storage or the host is suspect, isolate the machine and stop the sandbox. A halt cannot revoke an authorization already issued. An expired operator prompt alone gives no evidence about a previously signed payment.
 2. Record UTC time, Git revision, engine, service health and the last known public receipt. Preserve the original volumes, local audit head, event count and relevant reason codes. Retain any forensic copies under restricted access outside Git. Keep secrets, signatures and raw headers out of tickets and chat.
 3. Inspect `npm run payments:status`, `npm run audit:verify`, `npm run audit:alerts` and, locally, `npm run audit:log`. Identify the outstanding purchase, approval, exposure and whether signing could have started. If the original store is missing, locate the correct Docker engine before any restart.
 4. With a trusted host and RPC relay, run `npm run payments:verify` for a recorded receipt. For an uncertain authorization, use `npm run payments:reconcile`. This keyless operation reads the chain and may commit local accounting. Compare the canonical transfer, authorization use and buyer balance against the seller journal and public receipt. Keep the reservation when proof is incomplete, including after expiry.

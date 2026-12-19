@@ -2,7 +2,7 @@
 
 > **SECURITY WARNING — NOT AUDITED**
 >
-> Experimental software. Use a dedicated low-balance Base Sepolia wallet and faucet-issued test USDC. Never supply your primary wallet or seed phrase. Mainnet is disabled. Activation requires independent security review and separate operator authorization.
+> This software is experimental and has not undergone an independent professional security audit. Use Base Sepolia testnet and faucet-issued test USDC during development. Never use your primary wallet or seed phrase. Mainnet payments involve real financial risk. Use only a dedicated low-balance wallet and small funds after every security gate has passed. Mainnet is disabled.
 
 A local x402 v2 buyer and seller for Base Sepolia. The demo buys a fixed Mumbai weather report using faucet-issued test USDC. The planner runs locally with Ollama. The payment service enforces the spending policy.
 
@@ -31,8 +31,7 @@ Use Node 26.15.1 and npm 11.21.3. To check the workspace without signing, run:
 
 ```sh
 npm ci --ignore-scripts
-npm run typecheck
-npm test
+npm run verify
 ```
 
 ## Resume an existing wallet
@@ -42,6 +41,7 @@ Use the same Docker engine and the original named volumes. Inspect them before s
 ```sh
 docker volume ls --filter name=x402-phase1
 npm run build
+docker compose --env-file .env -f infra/compose.yaml build seller
 npm run config:validate
 npm run payments:status
 npm run audit:verify
@@ -53,6 +53,14 @@ npm run buyer:dry-run
 ```
 
 Keep `.env` local with `EXECUTION_MODE=dry-run`, `ENABLE_LIVE_TESTNET_TESTS=false`, `ENABLE_EXTERNAL_LLM=false` and `ENABLE_MAINNET=false`. The profile accepts only Base Sepolia, chain 84532. The public addresses in the file must match the original wallet and ledger. The wallet and offline receiving key live in separate Docker volumes. Only the isolated payment service gets the buyer key at runtime.
+
+### Read the result
+
+For the original installation expect `COMPLETED`, `unresolved: false`, no approval, and a successful keyless receipt check. The cached report shows Mumbai, 29 °C, 72% humidity and partly cloudy conditions. Look for `CACHE_HIT`, `chargedThisRun` equal to `0` and the original receipt URL. Each cache read adds an audit event. Run `npm run budget:status` for the UTC day's remaining allowance and `npm run audit:log` for the local history.
+
+Open the [transaction on Base Sepolia BaseScan](https://sepolia.basescan.org/tx/0xf1e57b21279c26e4f1cb07d8dbeb5ebfb43113ad7f4663b8539a7aa22efe44d9). Compare the successful transaction, block 73782995 and the USDC **transfer** from the configured buyer to the seller for 0.001 test USDC. The facilitator may appear as transaction sender. Run `npm run payments:verify` to check the matching authorization and receipt independently of the seller.
+
+If the public RPC times out, check payment status, relay health, host time and connectivity before repeating the keyless check. If facilitator support fails, keep signing disabled. Follow [troubleshooting](docs/TESTNET_SETUP.md#troubleshooting) and preserve the existing ledger.
 
 ## New testnet installation
 
@@ -70,6 +78,8 @@ npm run buyer:dry-run
 
 The doctor checks the pinned USDC contract, seller challenge, buyer balance, audit chain and local model. The [Ollama preload](https://docs.ollama.com/faq#how-can-i-preload-a-model-into-ollama-to-get-faster-response-times) has a separate five-minute limit. A fresh dry run checks the exact 1,000 atomic unit offer without the wallet. A completed purchase returns the cached report. The data is a fixed example, not a live weather observation.
 
+Use `npm run seller:start` for the HTTPS seller and its relays alone. The full sandbox includes Ollama. Setup requires local storage, memory, electricity and internet access to free public endpoints. Performance and availability depend on the host and those services. The [security controls](docs/SECURITY.md#authority-and-configuration) explain how to lower limits and validate the settings. Keep defaults for the recorded demonstration.
+
 ## One authorized live test
 
 Fresh installations only. The original machine already completed this purchase. Use the resume procedure above for its cached result.
@@ -86,6 +96,8 @@ On a POSIX shell use `EXECUTION_MODE=testnet ENABLE_LIVE_TESTNET_TESTS=true npm 
 
 Verify with `npm run payments:verify`, `npm run payments:status` and `npm run audit:verify`. Check for a confirmed receipt, one signature, one submission, one settlement and no unresolved authorization. The buyer independently checks the USDC transfer and consumed nonce over the Base Sepolia public RPC. That RPC remains a trust dependency.
 
+The default test suite uses synthetic identities and simulated settlement. Only the separately authorized testnet command above can exercise the complete live test. Future real-money work requires the independent [migration gates](docs/MAINNET_CHECKLIST.md) and is disabled in this repository.
+
 ## Incident response
 
 Run `npm run emergency:stop` to block new spending. A signed authorization may still settle. Inspect `npm run audit:log` locally. Cancel only an unsigned reservation through `npm run payments:cancel`.
@@ -97,6 +109,8 @@ Resume interactively with `npm run emergency:resume` only after resolving the ca
 ## Security automation
 
 Run `npm run verify` for the local build, lint, formatting, type checks, worker race and coverage suite. Use `npm run security:audit`, `npm run security:osv`, `npm run security:secrets`, `npm run security:image` and `npm run security:sbom` for the scanner and inventory checks. Inspect spending with `npm run budget:status` and exceptions with `npm run audit:alerts`.
+
+For a narrower offline check use `npm run test:unit`, `npm run test:integration`, `npm run test:adversarial`, `npm run test:concurrency` or `npm run test:recovery`. The full gate runs `npm run typecheck`, `npm run lint`, `npm run format:check`, `npm run build`, the compiled worker test and `npm run test:coverage`. The live sandbox probes also check clean shutdown of two disposable relays without mounting payment state.
 
 Pushes to main and pull requests run [the security workflow](.github/workflows/phase1.yml). The job reads the repository, scans history with Gitleaks and builds a separate test image. Its package installation needs the public registry. Tests run offline and never start the payment sandbox. Keep the GitHub Actions paid budget blocked at zero. Review [Dependabot updates](.github/dependabot.yml) manually, especially coordinated SDK versions, Node pins and image digests. Neither automerging nor deployment is configured.
 

@@ -28,6 +28,8 @@ All application roles run as UID 65532 with dropped capabilities, read-only root
 
 ## Operators and alerts
 
+An interactive terminal is required for both input and output when approving, cancelling or resuming. Inspect the resource ID, purchase ID, endpoint, recipient, network, token, price, available budget, policy and deadline before typing the exact confirmation. The approval deadline is exclusive. A grant can expire while the prompt is open. The final transaction checks the clock and binding again, and a declined or expired prompt creates no reservation.
+
 Run `npm run audit:alerts` for the latest 100 exceptions and exhausted-budget events. Inspect repeated denials, rate limits, duplicate attempts, failed transfers, unexpected recipients or chains, inadequate balance, clock rollback, halt events and unknown outcomes. `npm run audit:log` shows the full local event chain. A startup failure may appear only as a CLI error when the audit cannot open. Keep raw output local. The service emits local alerts and has no remote monitoring integration.
 
 See [incident response](INCIDENT_RESPONSE.md) and [the control verification map](THREAT_MODEL.md).

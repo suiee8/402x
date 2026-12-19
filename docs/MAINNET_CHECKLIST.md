@@ -16,6 +16,8 @@ A future implementation must select one reviewed profile atomically across confi
 
 ## Required independent sign-off
 
+The [Phase 1 evidence](TEST_RESULTS.md) covers a single Base Sepolia purchase and offline tests of approval expiry and terminal controls. All production gates below remain open. The rehearsal uses simulated operator input and conveys no financial authorization.
+
 ### Correctness
 
 - [ ] Reproduce a clean install from the lockfile. Verify type checking, lint, formatting, build, unit, integration, adversarial, concurrency and recovery tests.

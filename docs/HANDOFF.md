@@ -1,5 +1,21 @@
 # 402x Phase 1 handoff
 
+## Current checkpoint
+
+The latest implementation is [d245c2b](https://github.com/suiee8/402x/commit/d245c2b0f29ea9bb8c735607033fb74054eb341e) on `main`. It adds clean relay shutdown to the [approval fixes](https://github.com/suiee8/402x/commit/5952fba1c736d9b5002917aaa3dd1658dfd332ae). The following documentation commit records the outcomes. Check its full SHA against [GitHub Actions](https://github.com/suiee8/402x/actions/workflows/phase1.yml) on resumption. The [hosted Linux run for 5952fba](https://github.com/suiee8/402x/actions/runs/50488845704) passed all steps.
+
+**Default action on this machine is inspection only.** Phase 1 has one completed purchase. Do not run setup, wallet provisioning, state initialization, a live buyer or the testnet end-to-end command to repeat it. Mainnet, live tests and external LLMs remain disabled. The original stores are on Docker Desktop's `desktop-linux` engine. The [operating guide](TESTNET_SETUP.md#existing-installation) is the safe command sequence.
+
+### Changes since 7aeb482
+
+The previous checkout matched remote main and had no local changes. Both [d59e3f2](https://github.com/suiee8/402x/actions/runs/50487257452) and [7aeb482](https://github.com/suiee8/402x/actions/runs/50487364885) finished successfully on GitHub. The prior connection timeout cleared. The current doctor and receipt checks passed without changing the five-second handshake limit.
+
+An expired grant could still supply an old task to the CLI. The ledger now filters expired grants before continuation. Discovery records expiry, and a new above-threshold task needs its own approval. The [operator](../scripts/operator.ts) shows the resource, purchase ID and remaining budget directly in the confirmation. It requires interactive input and output, checks the request and deadline, and passes the binding back to the ledger for validation in the write transaction.
+
+The [regression record](TEST_RESULTS.md#approval-regression) covers both previously failing cases and four terminal tests. No production state migration is required. The pinned dependencies, allowed chain, registered offer, caps, signing logic and signed request limit are unchanged.
+
+Both idle relays previously needed a forced stop. Isolated probes reproduced exit 137 with no out-of-memory kill. Both processes now close their listeners on SIGTERM. The [disposable shutdown test](../scripts/check-relays.mjs) runs as part of `npm run sandbox:test`. After rebuilding, both probes and all four original services exited with code 0. The keyless inspector reconfirmed the original receipt before shutdown. A final read of the two stores still found exactly one matching payment.
+
 ## Live test completed on 2026-12-19
 
 The original machine completed the x402 v2 exact purchase of weather-demo-v1 on Base Sepolia, eip155:84532. **Do not pay again.** The local configuration is back in dry-run mode, with live tests, mainnet and external LLMs disabled. No credentials or runtime state are in this repository.
@@ -28,7 +44,7 @@ The receipt check matched the token contract, buyer, recipient, amount, authoriz
 3. With the original volumes, npm run sandbox:up starts the services. Run npm run sandbox:test, npm run doctor and npm run payments:verify. The latter uses the keyless inspector. Run npm run buyer:dry-run for a cached report. Cache reads append audit events. The daily budget resets at UTC midnight while the purchase remains complete.
 4. No new faucet funding, approval, signing or live opt-in is needed. If an unexpected unresolved authorization appears, stop spending and follow the incident procedure in the README. Do not retry payment.
 
-## What passed
+## Original demonstration checks
 
 - Clean npm ci with lifecycle scripts disabled, lockfile integrity checks, type checking, build, lint and 225 offline tests across ten files. These include simulated HTTPS settlement, replay and injection attempts, caps, kill switch, malformed receipts, unsafe DNS answers, concurrent reservations and crash recovery.
 - Model setup verified both pinned manifests and layers. The 1.5B model timed out on this host. Local .env selects qwen2.5:0.5b explicitly. Preloading happens before the task deadline. The read-only model store requires manifests-v2 to exist and Ollama pruning to be disabled.
@@ -68,10 +84,24 @@ No new authorization, submission or settlement occurred during this follow-up. T
 
 - Milestones 0–3 cover dependency review, strict configuration, spending policy, existing-volume enforcement, network restrictions and audit integrity. Shell overrides can narrow local caps. Setup provisions empty stores in a separate keyless role. Runtime startup refuses missing databases.
 - Milestones 4–6 cover the protected seller, deterministic buyer and isolated Ollama workflow. The inspector checks the event order and matching transaction. A dry-run RPC handshake timeout permits one reconnect. Signed HTTP requests still have one attempt.
-- Milestone 7 passed 279 offline tests across 19 files and a four-worker reservation race. Coverage reached 95.63% lines and 98.24% branches. See [test results](TEST_RESULTS.md) and [threat model](THREAT_MODEL.md).
-- Milestone 8 remains the single verified live test above. The current read-only inspection confirmed that same receipt. The latest doctor attempt encountered an intermittent connection timeout. Inspect status before any further diagnostics.
+- Milestone 7 passed 285 offline tests across 20 files and a four-worker reservation race. Coverage reached 95.65% lines and 98.08% branches. See [test results](TEST_RESULTS.md) and [threat model](THREAT_MODEL.md).
+- Milestone 8 remains the single verified live test above. The rebuilt doctor checked token metadata, the unsigned challenge and model preload. It reported 19.999 test USDC at block 73812046. The inspector confirmed the original receipt with one signature, submission and settlement.
 - Milestone 9 includes [setup](TESTNET_SETUP.md), [architecture](ARCHITECTURE.md), [security](SECURITY.md), [incident procedures](INCIDENT_RESPONSE.md) and [disabled migration gates](MAINNET_CHECKLIST.md).
 
-The original host retains all state. Use dry-run only for the completed report. Native macOS rehearsal and independent security review are outstanding. The operator must separately authorize future financial activity. Mainnet stays disabled.
+### Verification boundaries
 
-The final cached dry run returned CACHE_HIT with the original receipt and zero charge. Audit integrity passed at 19 events, with no unresolved payment or pending approval. Services were stopped with volumes preserved. Trivy reported zero high or critical findings using its cached database. [Hosted verification for d59e3f2](https://github.com/suiee8/402x/actions/runs/50487257452) was in progress at handoff.
+The Windows installation and hosted Linux gate passed. Native macOS verification needs a separate host. The operator prompt was exercised with simulated terminal streams and disposable ledgers. A human-approved fresh purchase on a separate installation was not repeated. Independent security review remains outside this demonstration. Mainnet stays disabled, and future financial activity requires separate operator authorization.
+
+### Latest local evidence
+
+| Check         | Result on the original machine                                                                                                 |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Storage       | Both original databases matched on payer, nonce, amount and transaction. No setup, state reset or wallet creation.             |
+| Configuration | Base Sepolia, dry-run, mainnet false, live tests false, external LLM false, pinned Qwen 2.5 0.5B                               |
+| Isolation     | Compose topology passed. Live inspector and planner namespace probes denied direct egress.                                     |
+| Cached buyer  | `npm run buyer:dry-run` returned `CACHE_HIT`, the original transaction, 29 °C, 72% humidity, partly cloudy and zero charge.    |
+| Accounting    | `COMPLETED`, 1,000 atomic units spent on the settlement day, 99,000 remaining, no unresolved authorization or pending approval |
+| Audit         | Integrity passed before and after the repeat. The event count rose from 19 to 20. Future cache reads increase it again.        |
+| Shutdown      | Seller, Ollama and both relays stopped. Original named volumes retained.                                                       |
+
+For subsequent work, check the [verification checklist](PROGRESS.md) and [test record](TEST_RESULTS.md) first. If the local state conflicts with this table, keep spending disabled and use [incident response](INCIDENT_RESPONSE.md). Never treat an absent database, a connection timeout or a different Docker engine as permission to initialize a replacement.
