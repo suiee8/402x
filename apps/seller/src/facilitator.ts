@@ -65,7 +65,7 @@ export class SellerJournal {
       if (fresh) this.db.exec(readFileSync('migrations/002-seller.sql', 'utf8'));
       check(
         this.db.prepare('PRAGMA user_version').get()?.user_version === 1 &&
-          this.db.prepare('PRAGMA quick_check').get()?.quick_check === 'ok',
+          this.db.prepare('PRAGMA integrity_check').get()?.integrity_check === 'ok',
         'JOURNAL_CORRUPT',
       );
       this.db

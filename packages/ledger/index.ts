@@ -50,6 +50,7 @@ function isState(s: unknown): s is State {
 }
 export class Ledger {
   private readonly db: DatabaseSync;
+  private degraded: string | undefined;
   private readonly p: Policy;
   private readonly time: Clock;
   constructor(file: string, policy: Policy, clock: Clock = nowSec, create = false) {
@@ -71,7 +72,7 @@ export class Ledger {
           append(this.db, policy, this.time(), 'INITIALIZED');
         }, 'initialize');
       }
-      check(this.db.prepare('PRAGMA quick_check').get()?.quick_check === 'ok', 'LEDGER_CORRUPT');
+
       this.integrity();
     } catch (e) {
       this.db.close();
@@ -83,14 +84,23 @@ export class Ledger {
   }
   private transaction<T>(fn: () => T, mode: 'write' | 'read' | 'initialize' = 'write'): T {
     if (mode === 'read' && this.db.isTransaction) return fn();
-    this.db.exec(mode === 'read' ? 'BEGIN' : 'BEGIN IMMEDIATE');
+    if (mode !== 'read' && this.degraded) throw new GuardError(this.degraded);
     try {
+      this.db.exec(mode === 'read' ? 'BEGIN' : 'BEGIN IMMEDIATE');
       if (mode === 'write') verifyAccounting(this.db);
       const result = fn();
       this.db.exec('COMMIT');
       return result;
     } catch (e) {
-      this.db.exec('ROLLBACK');
+      // SQLITE_FULL can roll back automatically. Never replace the original failure.
+      if (
+        !(e instanceof GuardError) ||
+        ['AUDIT_INTEGRITY', 'ACCOUNTING_MISMATCH', 'LEDGER_CORRUPT', 'CLOCK_ROLLBACK'].includes(
+          e.code,
+        )
+      )
+        this.degraded = e instanceof GuardError ? e.code : 'LEDGER_READ_ONLY';
+      if (this.db.isTransaction) this.db.exec('ROLLBACK');
       throw e;
     }
   }
@@ -104,6 +114,11 @@ export class Ledger {
   }
   integrity() {
     return this.transaction(() => {
+      check(
+        this.db.prepare('PRAGMA integrity_check').get()?.integrity_check === 'ok' &&
+          !this.db.prepare('PRAGMA foreign_key_check').get(),
+        'LEDGER_CORRUPT',
+      );
       this.control();
       const audit = verifyAudit(this.db);
       verifyAccounting(this.db);
