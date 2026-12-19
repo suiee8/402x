@@ -35,23 +35,29 @@ assert.deepEqual(sources, {
   glibc: 'ee48e27846ae649d15d995b2acd74449ee697138',
 });
 // Fetch only public release metadata on the host. Image checks have no network.
-function fetchText(url) {
-  return execFileSync(
-    'curl',
-    [
-      '-fsSL',
-      '--proto',
-      '=https',
-      '--proto-redir',
-      '=https',
-      '--max-time',
-      '25',
-      '--retry',
-      '2',
-      url,
-    ],
-    { encoding: 'utf8', timeout: 85000 },
-  );
+function fetchText(url, alternate) {
+  try {
+    return execFileSync(
+      'curl',
+      [
+        '-fsSL',
+        '--proto',
+        '=https',
+        '--proto-redir',
+        '=https',
+        '--max-time',
+        '35',
+        '--retry',
+        '1',
+        url,
+      ],
+      { encoding: 'utf8', timeout: 75000 },
+    );
+  } catch (error) {
+    if (alternate) return fetchText(alternate);
+    console.error('::error::Unable to read ' + decodeURIComponent(url));
+    throw error;
+  }
 }
 function includesCommit(project, sha) {
   const base =
@@ -66,7 +72,14 @@ function includesCommit(project, sha) {
 }
 const results = {};
 for (const [id, [provider, disputed]] of Object.entries(older)) {
-  const record = JSON.parse(fetchText('https://cveawg.mitre.org/api/cve/' + id));
+  const [, year, serial] = id.split('-');
+  const path = year + '/' + serial.slice(0, -3) + 'xxx/' + id + '.json';
+  const record = JSON.parse(
+    fetchText(
+      'https://raw.githubusercontent.com/CVEProject/cvelistV5/main/cves/' + path,
+      'https://cveawg.mitre.org/api/cve/' + id,
+    ),
+  );
   assert.equal(record.cveMetadata.cveId, id);
   assert.equal(record.cveMetadata.state, 'PUBLISHED');
   const cna = record.containers.cna;
