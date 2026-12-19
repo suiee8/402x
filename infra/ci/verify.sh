@@ -3,6 +3,7 @@ set -eu
 case "${1:-debian}" in
   debian) image=phase1-check:local ;;
   alpine) image=phase1-check-alpine:local ;;
+  forky) image=phase1-check-forky:local ;;
   *) exit 2 ;;
 esac
 # No bind mounts, named volumes, host environment passthrough or external network.

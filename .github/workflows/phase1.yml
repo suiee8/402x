@@ -85,6 +85,10 @@ jobs:
         run: |
           docker build -f infra/ci/Dockerfile --build-arg VERIFY_BASE=alpine -t phase1-check-alpine:local .
           sh infra/ci/verify.sh alpine
+      - name: Verify the Debian GCC 16 header and run the isolated suite on forky
+        run: |
+          docker build -f infra/ci/Dockerfile --build-arg VERIFY_BASE=forky -t phase1-check-forky:local .
+          sh infra/ci/verify.sh forky
       - name: Build and exercise the shipping images without payment stores
         shell: bash
         run: |

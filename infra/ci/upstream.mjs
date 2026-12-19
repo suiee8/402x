@@ -104,5 +104,34 @@ for (const [id, sha] of Object.entries(gcc)) {
   assert(!includesCommit('gcc', sha), id + ' needs reassessment');
   results[id] = '[Backport unverified](https://gitlab.com/gnutools/gcc/-/commit/' + sha + ')';
 }
+// A Debian header comparison cannot establish what went into a prebuilt Node binary.
+const backport = '3723bab816971351f3ba34b89c803f89d01bcbc4';
+const reviewed = 'feac724ca2f7ec4f085dd51aed941c6afe723b4e';
+const commits = 'https://gitlab.com/api/v4/projects/gnutools%2Fgcc/repository/commits/';
+const fix = JSON.parse(fetchText(commits + backport));
+assert.equal(fix.id, backport);
+assert(fix.message.includes('cherry picked from commit ' + gcc['CVE-2026-115455']));
+const header = JSON.parse(fetchText(commits + reviewed));
+assert.equal(header.id, reviewed);
+assert.deepEqual(header.parent_ids, [backport]);
+assert(!includesCommit('gcc', backport), 'Reassess the installed GCC source');
+
+// Reconcile only the recorded IDs, keeping the Debian verdict separate from Wolfi.
+const tracker = 'https://security-tracker.debian.org/tracker/';
+const page = fetchText(tracker + 'source-package/gcc-16');
+const [active, resolved] = page.split('<h2>Resolved issues</h2>');
+const open = active.split('<h2>Open issues</h2>')[1];
+assert(open && resolved);
+for (const id of Object.keys(gcc)) {
+  const link = '/tracker/' + id + '"';
+  assert.equal(open.includes(link), id === 'CVE-2026-115455', id);
+  assert.equal(resolved.includes(link), id !== 'CVE-2026-115455', id);
+}
+for (const id of ['CVE-2018-20796', 'CVE-2026-146837']) {
+  const text = fetchText(tracker + id)
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ');
+  assert(text.includes(id) && text.includes('glibc source (unstable) (unfixed)'), id);
+}
 assert.equal(Object.keys(results).length, 17);
 writeFileSync(join(dir, 'upstream.json'), JSON.stringify(results));
