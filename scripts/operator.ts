@@ -7,7 +7,7 @@ import { formatUnits } from 'viem';
 import { z } from 'zod';
 import { executeTask } from '../apps/buyer/src/executor.js';
 import { DEMO_TASK } from '../apps/buyer/src/controller.js';
-import { config, keys, NETWORK, TOKEN, PRICE } from '../packages/config/index.js';
+import { config, keys, NETWORK, TOKEN, PRICE, type Policy } from '../packages/config/index.js';
 import {
   check,
   GuardError,
@@ -15,6 +15,7 @@ import {
   reason,
   ENDPOINT,
   ID,
+  nowSec,
   taskSchema,
   hash32,
 } from '../packages/shared/index.js';
@@ -30,7 +31,7 @@ const approval = z.object({
   approval: z.object({
     binding: ID,
     task: taskSchema,
-    expires: z.number(),
+    expires: z.number().int().positive(),
     authorized: z.boolean(),
   }),
 });
@@ -74,6 +75,60 @@ export function publicConfig(content: string, env: NodeJS.ProcessEnv, forceDry =
     'POLICY_WIDENING',
   );
   return { p, parsed };
+}
+
+export async function confirmControl(
+  action: 'approve' | 'resume' | 'cancel',
+  p: Policy,
+  binding: string | undefined,
+  control: (cmd: 'status' | 'approve' | 'resume' | 'cancel', input?: string) => unknown,
+  input: NodeJS.ReadableStream & { isTTY?: boolean },
+  terminal: NodeJS.WritableStream & { isTTY?: boolean },
+) {
+  check(input.isTTY && terminal.isTTY, 'INTERACTIVE_REQUIRED');
+  const current = control('status');
+  let approvedBinding: string | undefined;
+  let review = current;
+  if (action === 'approve') {
+    const status = approval
+      .extend({ purchaseId: ID, remaining: z.string().regex(/^\d+$/) })
+      .parse(current);
+    const a = status.approval;
+    check(
+      p.mode === 'testnet' &&
+        status.purchaseId === p.purchaseId &&
+        !a.authorized &&
+        a.binding === ID.parse(binding),
+      'INVALID_APPROVAL',
+    );
+    check(a.expires > nowSec(), 'APPROVAL_EXPIRED');
+    review = {
+      reason: 'Above automatic threshold',
+      resourceId: a.task.resourceId,
+      purchaseId: status.purchaseId,
+      expires: new Date(a.expires * 1000).toISOString(),
+      approval: a.binding,
+      recipient: p.recipient,
+      token: TOKEN,
+      network: NETWORK,
+      amountAtomic: PRICE.toString(),
+      remainingAtomic: status.remaining,
+      endpoint: ENDPOINT,
+      policy: p.digest,
+      current,
+    };
+    approvedBinding = a.binding;
+  }
+  terminal.write(JSON.stringify(review, null, 2) + '\n');
+  const line = createInterface({ input, output: terminal });
+  try {
+    const expected = action.toUpperCase();
+    check((await line.question('Type ' + expected + ' to continue > ')) === expected, 'DECLINED');
+  } finally {
+    line.close();
+  }
+  // The ledger checks the binding, expiry and policy again inside its write transaction.
+  return control(action, approvedBinding);
 }
 
 async function main() {
@@ -149,39 +204,7 @@ async function main() {
     return;
   }
   if (op === 'approve' || op === 'resume' || op === 'cancel') {
-    check(process.stdin.isTTY && process.stdout.isTTY, 'INTERACTIVE_REQUIRED');
-    let input: string | undefined;
-    const current = control('status');
-    if (op === 'approve') {
-      const a = approval.parse(current).approval;
-      check(
-        p.mode === 'testnet' && !a.authorized && a.binding === ID.parse(process.argv[3]),
-        'INVALID_APPROVAL',
-      );
-      output({
-        reason: 'Above automatic threshold',
-        expires: new Date(a.expires * 1000).toISOString(),
-        approval: a.binding,
-        recipient: p.recipient,
-        token: TOKEN,
-        network: NETWORK,
-        amountAtomic: PRICE.toString(),
-        endpoint: ENDPOINT,
-        policy: p.digest,
-        current,
-      });
-      input = a.binding;
-    } else output(current);
-    const line = createInterface({ input: process.stdin, output: process.stdout });
-    try {
-      check(
-        (await line.question('Type ' + op.toUpperCase() + ' to continue > ')) === op.toUpperCase(),
-        'DECLINED',
-      );
-    } finally {
-      line.close();
-    }
-    output(control(op, input));
+    output(await confirmControl(op, p, process.argv[3], control, process.stdin, process.stdout));
     return;
   }
   if (op && (ops.has(op) || op === 'reconcile')) {

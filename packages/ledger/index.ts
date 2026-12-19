@@ -232,7 +232,7 @@ export class Ledger {
         return data;
       }
       if (state === 'APPROVAL_PENDING' || state === 'APPROVED') {
-        const a = this.pending();
+        const a = this.approvalRecord();
         if (a && now >= a.expires) this.transition('EXPIRED');
         else check(state === 'APPROVED' && task.taskId === this.task().taskId, 'APPROVAL_REQUIRED');
       } else
@@ -247,7 +247,7 @@ export class Ledger {
       return null;
     });
   }
-  pending() {
+  private approvalRecord() {
     const a = this.db
       .prepare('SELECT * FROM approvals WHERE id=? AND consumed=0')
       .get(this.p.purchaseId);
@@ -259,10 +259,18 @@ export class Ledger {
       task: this.task(),
     };
   }
+  pending() {
+    // The CLI uses this task for continuation. A stored grant can outlive its
+    // deadline before the next discovery persists the EXPIRED transition.
+    const a = this.approvalRecord();
+    if (!a || this.time() >= a.expires) return null;
+    const state = this.state();
+    return state === 'APPROVAL_PENDING' || state === 'APPROVED' ? a : null;
+  }
   approve(binding: string) {
     this.transaction(() => {
       const now = this.checkOpen(),
-        a = this.pending(),
+        a = this.approvalRecord(),
         r = this.row();
       check(
         a && !a.authorized && binding === a.binding && this.state() === 'APPROVAL_PENDING',

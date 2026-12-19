@@ -56,6 +56,36 @@ describe('operator controls', () => {
     );
     db.close();
   });
+  it.each([false, true])(
+    'retires expired approvals before task continuation (authorized %s)',
+    async (approved) => {
+      let now = 1700000000;
+      const ctx = fakeContext(config({ ...env, APPROVAL_ABOVE_ATOMIC: '0' }), () => now);
+      const db = ctx.ledger;
+      try {
+        const task = demoTask(now);
+        expect((await purchase(ctx, task, plan)).outcome).toBe('APPROVAL_REQUIRED');
+        const prior = db.pending();
+        if (!prior) throw new Error('Missing approval');
+        if (approved) db.approve(prior.binding);
+        now = prior.expires - 1;
+        expect(db.status().approval?.authorized).toBe(approved);
+        now++;
+        expect(db.status().approval).toBeNull();
+        now = task.deadline;
+        const next = demoTask(now);
+        db.start(next);
+        expect(db.status()).toMatchObject({ state: 'EXPIRED', approval: null, exposure: '0' });
+        expect(db.pending()).toBeNull();
+        expect((await purchase(ctx, next, plan)).outcome).toBe('APPROVAL_REQUIRED');
+        expect(db.pending()?.binding).not.toBe(prior.binding);
+        expect(() => db.approve(prior.binding)).toThrow('INVALID_APPROVAL');
+        expect(ctx.counts).toMatchObject({ sign: 0, submit: 0, settles: 0 });
+      } finally {
+        db.close();
+      }
+    },
+  );
   it('cancels unsigned reservations at emergency stop and requires a resume', () => {
     const db = new Ledger(':memory:', policy),
       t = demoTask();
