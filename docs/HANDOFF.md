@@ -4,6 +4,9 @@ This Windows checkout uses the original x402-phase1 Docker volumes. Phase 1 is s
 
 ## 2026-12-19 preflight checkpoint
 
+- The pinned 1.5B model took 151 seconds to load and also timed out during inference under Windows memory pressure. The ledger remained empty. The operator now preloads the model before starting the task deadline. Authorizations are still limited to 60 seconds.
+- Local public configuration now selects qwen2.5:0.5b explicitly. The 398 MB model passed the manifest and layer checks. No automatic model fallback is enabled. Type checking, build, lint and 225 offline tests passed. Both wallet balances were read at Base Sepolia block 73780398, with 20 test USDC for the buyer and zero for the seller.
+
 - Recovered the original buyer and seller identities. Both match the local public configuration. The buyer ledger had one valid initialization record, no outstanding authorization and zero exposure. The seller journal was empty.
 - Reverified all model layers. The pinned Ollama image lists Qwen 2.5 1.5B after setup creates the required manifests-v2 directory before mounting the store read-only. Compose restrictions and live inspector/planner isolation probes passed.
 - A clean install, TypeScript checks, compilation and 220 offline tests passed. These include races between SQLite connections, restart recovery, network restrictions and receipt validation. The lock check verified 272 registry integrity pins and the local CycloneDX report was generated.

@@ -4,7 +4,7 @@ A local x402 v2 buyer and seller for Base Sepolia. The demo buys a fixed Mumbai 
 
 > **Not audited. Use only a dedicated, low-balance testnet wallet. Keep mainnet disabled.**
 
-Phase 1 is in progress. Read [the handoff](docs/HANDOFF.md) for the last verified state and the specific work to resume. [Dependency verification](docs/VERIFIED_DEPENDENCIES.md) records the upstream references and versions.
+Read [the handoff](docs/HANDOFF.md) for the last verified state and the specific work to resume. [Dependency verification](docs/VERIFIED_DEPENDENCIES.md) records the upstream references and versions.
 
 Use Node 26.15.1 and npm 11.21.3. To check the workspace without signing, run:
 
@@ -14,4 +14,54 @@ npm run typecheck
 npm test
 ```
 
-To continue from another ChatGPT seat, select the intended Business workspace and open this local checkout in Codex. For Codex Cloud, authorize this specific private repository in the workspace's GitHub connection and add it to the environment. Start the task with: “Read AGENTS.md and docs/HANDOFF.md and continue Phase 1 from the latest checkpoint.” Git carries the source and handoff. Keep local Docker volumes and ignored configuration on the original machine for the funded wallet and ledger.
+## Resume an existing wallet
+
+Use the same Docker engine and the original named volumes. Inspect them before starting any services. A missing vault, ledger or seller journal is a stop condition. Never run Compose with `down -v`, reset Docker, or start a fresh ledger to retry a payment.
+
+```sh
+docker volume ls --filter name=x402-phase1
+npm run build
+npm run config:validate
+npm run payments:status
+npm run audit:verify
+```
+
+Keep `.env` local with `EXECUTION_MODE=dry-run`, `ENABLE_LIVE_TESTNET_TESTS=false`, `ENABLE_EXTERNAL_LLM=false` and `ENABLE_MAINNET=false`. The profile accepts only Base Sepolia, chain 84532. The public addresses in the file must match the original wallet and ledger. The wallet and offline receiving key live in separate Docker volumes. Only the isolated payment service gets the buyer key at runtime.
+
+## New testnet installation
+
+Install Docker with Linux containers and Compose v2, Node, npm, Git, OpenSSL and Gitleaks. After the offline checks, use `git config core.hooksPath .githooks`. On a new installation, run `npm run setup` once to create the disposable test wallet and pinned local TLS certificate. The setup prints public addresses. Fund only the buyer through the [Circle testnet faucet](https://faucet.circle.com/) with Base Sepolia USDC. No purchased tokens, hosted model, subscription or mainnet funds are required.
+
+Choose one pinned local model in `.env` before pulling. Use `OLLAMA_MODEL=qwen2.5:0.5b` on a memory-constrained host or `OLLAMA_MODEL=qwen2.5:1.5b` on a larger machine. The downloader verifies the manifest and every layer. Changes require rerunning the model pull and rebuilding the sandbox. Avoid changing configuration while a payment is pending.
+
+```sh
+npm run model:pull
+npm run sandbox:up
+npm run sandbox:test
+npm run doctor
+npm run buyer:dry-run
+```
+
+The doctor checks the pinned USDC contract, seller challenge, buyer balance, audit chain and local model. The [Ollama preload](https://docs.ollama.com/faq#how-can-i-preload-a-model-into-ollama-to-get-faster-response-times) has a separate five-minute limit. A fresh dry run checks the exact 1,000 atomic unit offer without the wallet. A completed purchase returns the cached report. The data is a fixed example, not a live weather observation.
+
+## One authorized live test
+
+Review `npm run payments:status` first. For a fresh test require an empty, unhalted ledger, zero exposure and no pending approval. The demo costs 0.001 faucet USDC. The default request ceiling is 0.01, the UTC daily cap is 0.1 and payments above 0.005 require approval. There is one immutable resource per ledger. A repeat should return the same transaction with zero further spend.
+
+Use process-only opt-in. On PowerShell the following starts a child process and leaves the parent shell in dry-run mode.
+
+```powershell
+pwsh -NoProfile -Command '$env:EXECUTION_MODE="testnet"; $env:ENABLE_LIVE_TESTNET_TESTS="true"; npm run test:e2e:testnet'
+```
+
+On a POSIX shell use `EXECUTION_MODE=testnet ENABLE_LIVE_TESTNET_TESTS=true npm run test:e2e:testnet`.
+
+Verify with `npm run payments:verify`, `npm run payments:status` and `npm run audit:verify`. Check for a confirmed receipt, one signature, one submission, one settlement and no unresolved authorization. The buyer independently checks the USDC transfer and consumed nonce over the Base Sepolia public RPC. That RPC remains a trust dependency.
+
+## Incident response
+
+Run `npm run emergency:stop` to block new spending. A signed authorization may still settle. Inspect `npm run audit:log` locally. If signing may have started, use `npm run payments:reconcile` for a read-only chain lookup. It can update the local ledger but cannot sign. Missing proof keeps the reservation locked. Never submit again on a timeout or failed delivery. Cancel only an unsigned reservation through `npm run payments:cancel`. Resume interactively with `npm run emergency:resume` only after resolving the cause. Stop services with `npm run sandbox:down` to retain volumes.
+
+## Continue in Codex
+
+Open this folder in the intended Business workspace with access to the private repository. Start the task with “Read AGENTS.md and docs/HANDOFF.md and continue Phase 1 from the latest checkpoint.” Git carries the source and handoff. The conversation, ignored configuration and original Docker volumes stay separate. A cloud checkout can run offline tests. Use the original local machine for payment verification.

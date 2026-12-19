@@ -14,11 +14,17 @@ import { pipeline } from 'node:stream/promises';
 import { createHash } from 'node:crypto';
 import { Readable, Transform } from 'node:stream';
 const base = 'https://registry.ollama.ai/v2/library/qwen2.5/';
-const expected = '65ec06548149b04c096a120e4a6da9d4017ea809c91734ea5631e89f96ddc57b';
+const model = process.env.OLLAMA_MODEL;
+ensure(model === 'qwen2.5:1.5b' || model === 'qwen2.5:0.5b');
+const tag = model.split(':')[1];
+const expected =
+  tag === '0.5b'
+    ? 'a8b0c51577010a279d933d14c2a8ab4b268079d44c5c8830c0a93900f1827c67'
+    : '65ec06548149b04c096a120e4a6da9d4017ea809c91734ea5631e89f96ddc57b';
 const root = '/state';
 const manifests = root + '/manifests/registry.ollama.ai/library/qwen2.5';
 const blobs = root + '/blobs';
-const path = manifests + '/1.5b';
+const path = manifests + '/' + tag;
 function ensure(v) {
   if (!v) throw new Error('ARTIFACT_REJECTED');
 }
@@ -92,7 +98,7 @@ try {
   let text;
   if (existsSync(path)) text = readFileSync(path, 'utf8');
   else {
-    const r = await fetch(base + 'manifests/1.5b', {
+    const r = await fetch(base + 'manifests/' + tag, {
       redirect: 'error',
       signal: AbortSignal.timeout(15000),
     });
@@ -103,7 +109,7 @@ try {
   const m = JSON.parse(text);
   for (const layer of [...m.layers, m.config]) await acquire(layer);
   if (!existsSync(path)) writeFileSync(path, text, { flag: 'wx' });
-  console.log('Verified qwen2.5:1.5b manifest and every layer');
+  console.log('Verified', model, 'manifest and every layer');
 } catch {
   console.error('Model unavailable or integrity check failed. No model activated.');
   process.exitCode = 1;

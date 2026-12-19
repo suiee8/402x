@@ -16,6 +16,8 @@ The [Foundation repository](https://github.com/x402-foundation/x402/tree/6025422
 | ESLint / Prettier | 10.17.0 / 3.10.3 | Development only |
 | Vitest / coverage-v8 | 5.1.2 | Offline test tooling |
 | Gitleaks / OSV-Scanner / Trivy | 8.30.1 / 2.8.0 / 0.77.0 | Release artifact digests checked against upstream |
+| [Qwen 2.5 0.5B](https://ollama.com/library/qwen2.5:0.5b) | a8b0c5157701 | Local low-memory option, full manifest and layer hashes verified |
+| [Qwen 2.5 1.5B](https://ollama.com/library/qwen2.5:1.5b) | 65ec06548149 | Local large option, full manifest and layer hashes verified |
 
 The [SDK HTTP facilitator client](https://github.com/x402-foundation/x402/blob/60254227619f7a4e9d4462db1d40e31f23f813fa/typescript/packages/core/src/http/httpFacilitatorClient.ts) permits redirects. The [resource server](https://github.com/x402-foundation/x402/blob/60254227619f7a4e9d4462db1d40e31f23f813fa/typescript/packages/core/src/server/x402ResourceServer.ts) can call settle a second time for a pending broadcast. Enforce transport limits below those calls. The buyer's [SDK signing code](https://github.com/x402-foundation/x402/blob/60254227619f7a4e9d4462db1d40e31f23f813fa/typescript/packages/mechanisms/evm/src/exact/client/eip3009.ts) creates a random nonce, uses zero validAfter, and derives validBefore from maxTimeoutSeconds. Validate the proposed typed data before any signature.
 
