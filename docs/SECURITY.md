@@ -24,6 +24,10 @@ To lower a limit, first check `npm run payments:status` for outstanding exposure
 
 The two unsigned requests to the protected endpoint are counted per task, including any retry and manual approval continuation. A SQLite transaction records each claim before sending. The limit survives a restart. Seller verification and settlement reject contradictory success and error fields, unexpected properties and unapproved facilitator extension data.
 
+The HTTPS client rejects empty payment headers, unsupported transfer coding and response trailers. A 40-second receipt deadline covers chain identification through the final nonce check. A timeout leaves the payment unresolved. See [recovery procedures](INCIDENT_RESPONSE.md) before acting on an uncertain outcome.
+
+The controller routes completed tasks to the offline ledger role with no vault or network access. Cache reads verify the purchase and delivery, append an audit event and return the original receipt. If a completed transaction disappears or changes during model preload, the request stops before discovery or signing. The operator also checks the cache response against the expected transaction before summarization.
+
 A dry run cannot consume a granted testnet task's remaining request. The operator checks approval status on both sides of model preload. A grant that changes or expires during preload stops that invocation. A stop or cancellation recorded after discovery invalidates the interrupted request, including when the operator has already resumed.
 
 New audit events include a digest of the control, purchase, approval, reservation, authorization and delivery rows. The ledger checks the latest digest on open, during integrity verification and before writes. For logs predating this field, it checks the last recorded state and settled purchase evidence until the next event records a digest. The keyless receipt check also compares the charged amount and UTC settlement day with the verified chain evidence. An accounting mismatch requires [incident response](INCIDENT_RESPONSE.md). Keep the original stores intact.

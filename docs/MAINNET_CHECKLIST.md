@@ -14,6 +14,8 @@
 
 A future implementation must select one reviewed profile atomically across configuration, typed domain, allowlists, relays, receipts, explorer and isolated storage. Bind its digest to operator authorization and require an independent activation control. Reject partial switches and cross-profile keys. The current binary cannot perform that switch.
 
+The [current network settings](../packages/config/index.ts) supply both relay hosts and the explorer. A future review must cover the separate profile loader, registry, key provenance, storage and activation control together. Never edit a single constant to switch chains. If evaluating CDP, verify the current [production configuration](https://docs.cdp.coinbase.com/x402/seller/production-configuration) for `@coinbase/cdp-sdk/x402` and `createCdpFacilitatorClient`. Recheck free allocations, paid overages, credentials and rate limits directly with the provider before any activation decision. The demo has no production credentials or billing fallback.
+
 ## Required independent sign-off
 
 The [Phase 1 evidence](TEST_RESULTS.md) covers a single Base Sepolia purchase and offline tests of approval expiry and terminal controls. All production gates below remain open. The rehearsal uses simulated operator input and conveys no financial authorization.
@@ -32,6 +34,7 @@ The [Phase 1 evidence](TEST_RESULTS.md) covers a single Base Sepolia purchase an
 ### Security
 
 - [ ] Review package integrity, lifecycle scripts, advisories, OSV, Gitleaks, image scans and software inventory. Resolve findings before activation.
+- [ ] Close the [open runtime findings](TEST_RESULTS.md#security-scans) with a reviewed image digest and a fresh all-severity scan. A passing high and critical severity check alone is insufficient.
 - [ ] Independently verify signer restrictions, runtime isolation, egress, prompt injection controls and audit integrity.
 - [ ] Obtain an independent security review and signed operator acceptance of residual risks.
 

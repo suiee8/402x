@@ -24,6 +24,10 @@ Paths below are relative to `tests/` unless stated otherwise. The checks use eph
 | Stale task continuation, redirected confirmation or late operator input | Filter expired grants, require a terminal and recheck expiry on write                               | `unit/ledger`, `integration/confirmation`                                                    |
 | Missing or altered accounting records                                   | External volumes, startup checks, audit hash chain, payment event order and receipt binding         | `integration/operator` and disposable initialization check                                   |
 
+## Additional verification
+
+The [CLI tests](../tests/integration/cli.test.ts) replace Docker with controlled responses and check that cached purchases and the duplicate demonstration cannot invoke the signing role. The [operator tests](../tests/integration/operator.test.ts) cover missing cache, grant expiry during preload, late proof, modified accounting rows and legacy audit compatibility. The [transport tests](../tests/adversarial/transport.test.ts) reject conflicting trailers, empty payment headers and unsupported transfer encodings. The [worker exercise](../scripts/check-workers.mjs) runs separate contention checks for matching and distinct synthetic purchase IDs.
+
 ## Residual exposure
 
 The latest regression checks include `adversarial/relay` for a changed peer and a rebound DNS answer, `integration/seller-failure` for conflicting facilitator success responses, `integration/operator` for read-only inspection and `unit/ledger` for attempts spanning approval. `scripts/check-dev-key.mjs` checks the one-time provisioning handoff without persistent wallet access.

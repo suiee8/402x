@@ -1,10 +1,18 @@
 # Phase 1 verification checklist
 
-## Current local review
+## Original brief review
 
-Windows and isolated Linux verification passed 312 tests across 21 files. The [local regression record](TEST_RESULTS.md#local-regression-checks) separates simulated cases, read-only checks and the historical transfer. Hosted CI covers the published commit only.
+The [section 30 record](PHASE1_AUDIT.md#section-30-acceptance-record) maps all 41 items to evidence and external dependencies. The [test record](TEST_RESULTS.md#original-brief-verification) separates offline checks, existing-installation checks and the one historical transfer. Hosted CI covers only the SHA shown in the [workflow](https://github.com/suiee8/402x/actions/workflows/phase1.yml).
 
-The [original brief review](PHASE1_AUDIT.md) follows the published `ae1be8e` checkpoint. The checklist below retains evidence from earlier milestones.
+- [x] Check the supplied original brief against the implementation, all 33 required scripts, the locked install, documentation and the earlier settlement.
+- [x] Reject empty payment headers, unsupported framing and trailers. Enforce the receipt deadline through the last nonce read.
+- [x] Use the offline ledger role for completed requests. Block discovery on a missing cache entry and stop on receipt changes before or after planning.
+- [x] Test distinct purchase identities sharing one daily budget. Check direct egress in the running seller, inspector and planner.
+- [x] Pass 337 tests in 22 files on Windows and isolated Linux, including the 21 targeted approval regressions.
+- [x] Verify the original receipt and check the cached reports before and after the CLI fix. The 24-event audit passed. Both original records agreed after all four services exited cleanly.
+- [x] Check all runtime severities and document [open upstream findings](TEST_RESULTS.md#security-scans).
+
+## Earlier regression work through 44f809c
 
 - [x] Count both unpaid attempts across approval and continuation. Prove that an exhausted retry budget cannot reach the signer.
 - [x] Return locked status and inspect chain evidence before planning a repeat without a valid delivery. Preserve the original audit and exposure.
@@ -14,7 +22,7 @@ The [original brief review](PHASE1_AUDIT.md) follows the published `ae1be8e` che
 - [x] Reject changed accounting rows on reopen and before writes. Verify older audit records and the mined UTC day.
 - [x] Preserve the approved task's last unpaid request during dry runs. Stop if the grant changes during model preload.
 - [x] Interrupt discovery across a stop and resume. Reject contradictory transaction and block metadata in receipt logs.
-- [x] Reverify the original receipt and cached report. The latest audit has 22 events. Both records matched after all four services stopped cleanly.
+- [x] Reverify the original receipt and cached report. At this checkpoint the audit had 22 events. Both records matched after all four services stopped cleanly.
 
 ## Historical milestone checklist
 
@@ -41,10 +49,11 @@ The [original brief review](PHASE1_AUDIT.md) follows the published `ae1be8e` che
 - [x] Verify [hosted results for 5952fba](https://github.com/suiee8/402x/actions/runs/50488845704) and rerun the full local gate with `d245c2b`. Both relay shutdown probes and all four original services exited cleanly. The latest audit verified 20 events.
 - [x] Recheck the original receipt, seller record, ledger integrity and model on the original machine. The earlier doctor connection timeout cleared on a later check.
 
-## Remaining independent checks
+## Verification limits and later gates
 
 - [ ] **BLOCKED** for native macOS rehearsal on this Windows host.
-- [ ] **NOT RUN** for human approval of a fresh payment on a separate installation. The prompt and ledger were exercised with simulated terminals. The completed weather purchase must stay cached.
-- [ ] **BLOCKED** for independent security review until a reviewer can assess the implementation, recovery and receipt verification.
+- [ ] **BLOCKED** for complete runtime package remediation pending upstream fixes. The high and critical severity check passed.
+- [ ] **NOT RUN** for human approval of a fresh payment on this revision. The prompt and ledger were exercised with simulated terminals. The completed weather purchase must stay cached.
+- [ ] **NOT RUN** for an independent security review. This and a further supervised rehearsal are [future activation requirements](MAINNET_CHECKLIST.md).
 
-Mainnet is outside the executable profile set.
+Mainnet remains **DISABLED**.

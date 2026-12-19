@@ -2,11 +2,17 @@
 
 ## Current checkpoint
 
-### Local verification on 2026-12-19
+### Verification against the supplied brief on 2026-12-19
 
-The starting commit `ae1be8eafa32d61027b7e5161e23ed7966fabaab` matched remote main and [GitHub Actions](https://github.com/suiee8/402x/actions/runs/50489703584). The local work includes the previous session's pending changes. The operator requires complete Phase 1 verification before publication. No hosted result exists for the new work.
+Implementation `ba62f1bd0180b2a3769abe265d50f8ac27ce854e` rejects ambiguous HTTP replies, applies a shared receipt deadline through nonce verification and checks that completed purchases keep their original receipt through model preload and offline cache reads. It also centralizes the testnet settings and adds distinct-purchase contention and seller egress checks. The [original prompt review](PHASE1_AUDIT.md) covers all 32 sections. The [verification record](TEST_RESULTS.md#original-brief-verification) gives the 337 tests, coverage and scanner evidence. Check the full published SHA against [GitHub Actions](https://github.com/suiee8/402x/actions/workflows/phase1.yml) on resumption.
 
-Windows and isolated Linux each passed 312 tests in 21 files. Read [progress](PROGRESS.md) and [test results](TEST_RESULTS.md#local-regression-checks). The repository contains the [32-section comparison](PHASE1_AUDIT.md). The original prompt text was unavailable for an independent line-by-line check. Native macOS, a separate human-approved fresh purchase and independent security review still lack evidence. Do not use this installation to close those gaps.
+The final doctor reported 19.999 test USDC at block 73844843. The two dry runs across these revisions returned the same receipt with no new charge. The audit grew from 22 to **24 events**. After a connection timeout on the last post-run read, the keyless inspector verified the original receipt with only the RPC relay running. Both stores matched after shutdown. The original purchase remains complete. Preserve the original engine and volumes. Follow the [existing installation procedure](TESTNET_SETUP.md#existing-installation) for a dry run only.
+
+Native macOS verification requires another host. The [runtime findings](TEST_RESULTS.md#security-scans) have no fixed version in the scan. Keep mainnet disabled. A further supervised test and independent review are future gates. Never issue another payment to reproduce the original receipt.
+
+### Earlier verification at 44f809c
+
+The starting commit `ae1be8eafa32d61027b7e5161e23ed7966fabaab` matched remote main and [GitHub Actions](https://github.com/suiee8/402x/actions/runs/50489703584). Windows and isolated Linux each passed 312 tests in 21 files. Read [progress](PROGRESS.md) and [test results](TEST_RESULTS.md#local-regression-checks).
 
 The ledger now checks accounting rows against the audit before writes, tracks interruptions through resume and protects approval continuations from dry runs. Receipt verification rejects conflicting log identities and checks the recorded UTC settlement date. The new audit field requires no schema migration. The existing audit passed before and after the cache read. Keep using the revised runtime to retain the additional integrity checks.
 
@@ -24,7 +30,7 @@ The original stores matched before and after testing. The rebuilt doctor reporte
 
 ### Previous published checkpoint
 
-The latest implementation is [d245c2b](https://github.com/suiee8/402x/commit/d245c2b0f29ea9bb8c735607033fb74054eb341e) on `main`. It adds clean relay shutdown to the [approval fixes](https://github.com/suiee8/402x/commit/5952fba1c736d9b5002917aaa3dd1658dfd332ae). The following documentation commit records the outcomes. Check its full SHA against [GitHub Actions](https://github.com/suiee8/402x/actions/workflows/phase1.yml) on resumption. The [hosted Linux run for 5952fba](https://github.com/suiee8/402x/actions/runs/50488845704) passed all steps.
+The earlier implementation [d245c2b](https://github.com/suiee8/402x/commit/d245c2b0f29ea9bb8c735607033fb74054eb341e) added clean relay shutdown to the [approval fixes](https://github.com/suiee8/402x/commit/5952fba1c736d9b5002917aaa3dd1658dfd332ae). The [hosted Linux run for 5952fba](https://github.com/suiee8/402x/actions/runs/50488845704) passed all steps.
 
 **Default action on this machine is inspection only.** Phase 1 has one completed purchase. Do not run setup, wallet provisioning, state initialization, a live buyer or the testnet end-to-end command to repeat it. Mainnet, live tests and external LLMs remain disabled. The original stores are on Docker Desktop's `desktop-linux` engine. The [operating guide](TESTNET_SETUP.md#existing-installation) is the safe command sequence.
 
@@ -102,7 +108,9 @@ No new authorization, submission or settlement occurred during this follow-up. T
 
 ## Original prompt comparison
 
-### Phase 1 follow-up on 2026-12-19
+See the [current acceptance record](PHASE1_AUDIT.md#section-30-acceptance-record) and [command coverage](TEST_RESULTS.md#command-coverage). Milestone 8 is the original verified settlement and its zero-charge repeat. Later changes have offline settlement tests and read-only verification of that receipt.
+
+### Earlier milestone evidence through d245c2b
 
 - Milestones 0–3 cover dependency review, strict configuration, spending policy, existing-volume enforcement, network restrictions and audit integrity. Shell overrides can narrow local caps. Setup provisions empty stores in a separate keyless role. Runtime startup refuses missing databases.
 - Milestones 4–6 cover the protected seller, deterministic buyer and isolated Ollama workflow. The inspector checks the event order and matching transaction. A dry-run RPC handshake timeout permits one reconnect. Signed HTTP requests still have one attempt.
@@ -116,14 +124,14 @@ The Windows installation and hosted Linux gate passed. Native macOS verification
 
 ### Latest local evidence
 
-| Check         | Result on the original machine                                                                                                 |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| Storage       | Both original databases matched on payer, nonce, amount and transaction. No setup, state reset or wallet creation.             |
-| Configuration | Base Sepolia, dry-run, mainnet false, live tests false, external LLM false, pinned Qwen 2.5 0.5B                               |
-| Isolation     | Compose topology passed. Live inspector and planner namespace probes denied direct egress.                                     |
-| Cached buyer  | `npm run buyer:dry-run` returned `CACHE_HIT`, the original transaction, 29 °C, 72% humidity, partly cloudy and zero charge.    |
-| Accounting    | `COMPLETED`, 1,000 atomic units spent on the settlement day, 99,000 remaining, no unresolved authorization or pending approval |
-| Audit         | Integrity passed before and after the repeat. The event count rose from 21 to 22. Future cache reads increase it again.        |
-| Shutdown      | Seller, Ollama and both relays stopped. Original named volumes retained.                                                       |
+| Check         | Result on the original machine                                                                                                              |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Storage       | Both original databases matched on payer, nonce, amount and transaction. No setup, state reset or wallet creation.                          |
+| Configuration | Base Sepolia, dry-run, mainnet false, live tests false, external LLM false, pinned Qwen 2.5 0.5B                                            |
+| Isolation     | Compose topology passed. Live inspector, planner and seller namespace probes denied direct egress.                                          |
+| Cached buyer  | `npm run buyer:dry-run` returned `CACHE_HIT`, the original transaction, 29 °C, 72% humidity, partly cloudy and zero charge.                 |
+| Accounting    | `COMPLETED`, 1,000 atomic units spent on the settlement day, 99,000 remaining, no unresolved authorization or pending approval              |
+| Audit         | Integrity passed before and after the repeat. The event count rose from 23 to 24 on the last dry run. Future cache reads increase it again. |
+| Shutdown      | Seller, Ollama and both relays stopped. Original named volumes retained.                                                                    |
 
 For subsequent work, check the [verification checklist](PROGRESS.md) and [test record](TEST_RESULTS.md) first. If the local state conflicts with this table, keep spending disabled and use [incident response](INCIDENT_RESPONSE.md). Never treat an absent database, a connection timeout or a different Docker engine as permission to initialize a replacement.

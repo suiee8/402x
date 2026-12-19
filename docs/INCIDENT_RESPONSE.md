@@ -11,6 +11,10 @@
 
 ## Decision by state
 
+For `CACHED_RECEIPT_CHANGED`, stop and compare the completed transaction with the seller journal and public receipt. The transaction was missing, inconsistent with the lifecycle state or changed between status and cache reads. Verify the engine and original stores before any further request. Never substitute a fresh task.
+
+For `ACCOUNTING_MISMATCH`, retain both databases and stop automation externally if the ledger refuses writes. Compare the last trusted audit and chain evidence before attempting any repair. For `CACHE_UNAVAILABLE` or `DELIVERY_INTEGRITY`, treat delivery as unavailable and preserve the payment. For `TASK_INTERRUPTED`, an earlier stop or cancellation invalidated the in-flight discovery. An operator resume does not revive that task. A `CONFIRMATION_TIMEOUT` after submission keeps exposure locked until verified reconciliation.
+
 On a repeated buyer command, `REVIEW_REQUIRED` reports the observed status before planning. A keyless inspection checks a known hash or the original nonce, where available. Its result is informational. If the inspector is unavailable, the CLI returns the known status and a sanitized error. Use the explicit reconciliation procedure above after examining the incident. A failed unsigned attempt or expired approval cannot authorize transmission.
 
 | Observed state                                                   | Operator action                                                                                                                  |

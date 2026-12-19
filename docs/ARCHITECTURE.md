@@ -55,6 +55,10 @@ flowchart TD
 
 ## Persistence and recovery
 
+The controller rechecks status after model preload. A completed transaction observed before preload must remain present and identical afterward. For a completed purchase or the duplicate check in the opt-in demonstration, it invokes the offline `ops` role with the `cache` command. This role has only the ledger mount. In one transaction the ledger verifies task validity, halt status, accounting integrity and the cached delivery. An absent cache cannot initiate discovery. The controller compares the returned transaction with the expected receipt before summarization and validates the four facts returned by the local model.
+
+The [testnet configuration](../packages/config/index.ts) supplies the chain, domain, token, RPC, facilitator and explorer. Each relay derives its one destination from these constants. The [receipt reader](../apps/payment-service/src/settlement.ts) shares a 40-second deadline across chain identification, receipt polling, canonical block checks and nonce lookup for each confirmation. It requires the inclusion block and at least one later block. Each HTTPS exchange retains its shorter individual bounds.
+
 Before model preload, a repeat with a reservation or a settled charge lacking delivery is routed to the inspector. It returns status and available chain evidence without changing the audit, delivery or spending records. The explicit reconciliation command uses the same proof checks and can finalize accounting. The two-request unpaid limit uses the existing hash-linked audit and requires no schema migration.
 
 Each relay runs as PID 1 in its own container. On SIGTERM the listener closes to new connections, and existing streams can finish under their existing 35-second idle limit. Compose allows 40 seconds before forced termination. The transport's shorter HTTP and handshake limits still apply. The shutdown test starts two temporary networkless containers and checks that each idle relay exits successfully.

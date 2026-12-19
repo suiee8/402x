@@ -56,7 +56,20 @@ Never type a key into a command, use a primary wallet, store a key in a project 
 
 Run npm commands on the host. The CLI invokes Docker Compose for the seller, relays, model, inspector and payment service. On Windows use PowerShell and Docker Desktop in Linux container mode. On Linux use Docker Engine with Compose v2. On macOS use Linux containers with Docker Desktop and ensure OpenSSL with `req -addext` support is on PATH. The POSIX commands are shared. Native macOS execution has not been rehearsed here.
 
-The [Base network settings](https://docs.base.org/get-started/connect-to-base) and [Circle testnet contract registry](https://developers.circle.com/stablecoins/usdc-contract-addresses) identify the network and token. Ordinary facilitator settlement requires no buyer-sent gas transaction. Do not buy or bridge assets.
+The [Base network settings](https://docs.base.org/get-started/connect-to-base) and [Circle testnet contract registry](https://developers.circle.com/stablecoins/usdc-contract-addresses) identify the network and token. Ordinary facilitator settlement requires no buyer-sent gas transaction. If a separately verified testnet operation ever requires gas, use only a free Base Sepolia test ETH faucet listed in [Base's funding guide](https://docs.base.org/get-started/get-funds). Do not buy or bridge assets.
+
+### Where commands run
+
+| Host command                                                                           | Isolated operation                                                                                                                                                    |
+| -------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run model:pull`                                                                   | Fetch and verify the configured manifest and layers. The downloader has no wallet.                                                                                    |
+| `docker compose --env-file .env -f infra/compose.yaml exec -T ollama /bin/ollama list` | List the models in the running local instance. The doctor also checks the selected model digest.                                                                      |
+| `npm run payments:status`, `npm run budget:status`, `npm run audit:verify`             | Read the ledger through the offline operator role.                                                                                                                    |
+| `npm run doctor`, `npm run payments:verify`                                            | Use the keyless inspector for chain reads. The doctor also checks the seller and model.                                                                               |
+| `npm run buyer:dry-run`                                                                | Use the planner and either the inspector for discovery or the offline role for a completed purchase.                                                                  |
+| `npm run buyer:testnet`, `npm run test:e2e:testnet`                                    | Only a separately authorized testnet invocation can enter the payment container for a fresh purchase. The duplicate check uses only the offline role for cached data. |
+
+The seller, payments and model run in Linux containers on each supported host. Windows and Linux were exercised. A native macOS host was unavailable. On macOS choose Docker Desktop with Linux containers, use the POSIX commands, and check `openssl req -help` for `-addext`. A release checker on another host should use the offline suite. Do not copy the original wallet or start a replacement payment.
 
 ## Troubleshooting
 

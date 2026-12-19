@@ -2,9 +2,71 @@
 
 2026-12-19 · Base Sepolia only · Mainnet DISABLED
 
+## Original brief verification
+
+Implementation `ba62f1bd0180b2a3769abe265d50f8ac27ce854e` includes the fixes since `ae1be8e`. See the [requirements review](PHASE1_AUDIT.md#section-30-acceptance-record) for acceptance scope. Compare the full SHA of the published tree with the [Phase 1 workflow](https://github.com/suiee8/402x/actions/workflows/phase1.yml) before relying on hosted results.
+
+### Offline checks
+
+**PASS** on Windows with Node 26.15.1 and npm 11.21.3. The locked install used `npm ci --ignore-scripts`. The dependencies did not change during the follow-up. `npm run verify` passed strict types, lint, formatting, compilation, the development input probe, compiled worker tests and 337 tests in 22 files. The regular suite and the 21 approval regression tests also passed separately. These counts overlap.
+
+**PASS** on isolated Linux for the same 337 tests in 22 files with matching coverage. The [offline CI container](../infra/ci/verify.sh) used a read-only root, no network and no host mounts. Both compiled four-worker runs ended with one reservation and no signature. The workflow generated a 271-component SBOM.
+
+| Suite       | Files | Passed |
+| ----------- | ----: | -----: |
+| Unit        |     4 |     73 |
+| Integration |     6 |     64 |
+| Adversarial |     7 |    172 |
+| Concurrency |     2 |      8 |
+| Recovery    |     3 |     20 |
+
+The configured coverage scope is `apps` and `packages`. Operator scripts are exercised by integration tests and excluded from these percentages. Windows coverage reached 95.96% of lines (952/992), 97.87% of branches (552/564), 95.66% of statements (1,015/1,061) and 91.91% of functions (182/198). The new tests cover response trailers, ambiguous framing, empty payment headers, a late nonce response, operator command routing and prevention of signing on a cache hit. The compiled workers also contend for a shared budget using distinct tasks.
+
+Three simulated CLI tests initially failed when the observed receipt disappeared or changed during model preload or the cache response named another transaction. All three now stop before payment or summarization. Two further cases reject inconsistent completion metadata before model preload.
+
+### Original installation
+
+**PASS** for the running sandbox, keyless checks and two cached dry runs on desktop-linux. The inspector, planner and seller failed to reach the direct egress target as required. Both networkless relay shutdown probes passed. The doctor checked the unsigned offer and reported 19,999,000 atomic units at Base Sepolia blocks 73841554 and 73844843. Ollama loaded Qwen 2.5 0.5B.
+
+The inspector confirmed the [original transaction](https://sepolia.basescan.org/tx/0xf1e57b21279c26e4f1cb07d8dbeb5ebfb43113ad7f4663b8539a7aa22efe44d9) before each dry run. The offline cache returned the same receipt and Mumbai weather with zero charge both times. The audit grew from 22 to 24 events and passed integrity checks. No alerts, open approvals or unresolved payments remained. The four services exited with code 0. Both original databases matched after shutdown. All volumes were retained.
+
+The post-run receipt check on the final revision stopped with `CONNECT_TIMEOUT`. The status, audit and both original stores were checked before retrying. With only the RPC relay running, `npm run payments:verify` confirmed the same transaction. The relay stopped cleanly and the audit remained at 24 events. The five-second connection deadline is unchanged.
+
+**PASS** for the single historical transfer of 0.001 faucet USDC. The proof showed one signature, one submission and one settlement. **NOT RUN** for a fresh transaction on this revision. The changed settlement path was tested with controlled fixtures. No real funds were used.
+
+### Security scans
+
+**PASS** for 272 registry integrity pins, 246 registry signatures, 92 attestations, npm audit, OSV against 271 lockfile packages, Gitleaks history and working tree scans and the high/critical runtime gate. The local SBOM contained 271 components. The scan covered the rebuilt application image. It does not certify the Docker host, model runtime or external services.
+
+**BLOCKED** for complete remediation of base image findings. Trivy 0.77.0 with the 2026-12-18 19:11 UTC database reported zero critical or high findings, 35 medium and 13 low package findings. These represent 20 unique CVEs. No fixed package version was reported. The current upstream `gcr.io/distroless/nodejs26-debian13:nonroot` digest matched the [Dockerfile](../infra/containers/Dockerfile). The table lists the scanner's results by Debian source package. The linked trackers provide upstream status.
+
+| Source and installed version                                                                   | Affected packages                                        | Medium / low | CVEs                                                                                                                                                                                     |
+| ---------------------------------------------------------------------------------------------- | -------------------------------------------------------- | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [GCC](https://security-tracker.debian.org/tracker/source-package/gcc-14) 14.2.0-19             | gcc-14-base, libatomic1, libgcc-s1, libgomp1, libstdc++6 | 30 / 5       | CVE-2026-95619, CVE-2026-102010, CVE-2026-114690, CVE-2026-114691, CVE-2026-115455, CVE-2026-115456, CVE-2026-125709                                                                     |
+| [glibc](https://security-tracker.debian.org/tracker/source-package/glibc) 2.41-12+deb13u6      | libc6                                                    | 4 / 7        | CVE-2010-4756, CVE-2018-20796, CVE-2019-9192, CVE-2019-1010022, CVE-2019-1010023, CVE-2019-1010024, CVE-2019-1010025, CVE-2026-145112, CVE-2026-146837, CVE-2026-146838, CVE-2026-148716 |
+| [OpenSSL](https://security-tracker.debian.org/tracker/source-package/openssl) 3.5.10-1~deb13u1 | libssl3t64                                               | 1 / 1        | CVE-2026-95690, CVE-2026-121481                                                                                                                                                          |
+
+Repeat the full scan with `trivy image --scanners vuln x402-phase1-runtime:local`. Package detection alone does not establish exploitability. Review updated digests, rebuild, rescan all severities and rerun the offline and sandbox checks when fixed packages are available. [Financial activation](MAINNET_CHECKLIST.md#security) stays blocked until the findings are resolved and independently reviewed.
+
+## Command coverage
+
+The following covers the install and all 33 scripts from section 24.5. Use `npm run` before each script name. The [operating guide](TESTNET_SETUP.md#existing-installation) gives the ordered commands for the original machine. Simulation checks command dispatch and outcomes with isolated fixtures.
+
+| Commands                                                                                                          | Verification                                                                                                                                                                                                     |
+| ----------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm ci --ignore-scripts`, `typecheck`, `lint`, `format:check`, `build`                                           | Locked installation and offline gate.                                                                                                                                                                            |
+| `test`, `test:unit`, `test:integration`, `test:adversarial`, `test:concurrency`, `test:recovery`, `test:coverage` | Executed individually or through `verify`. Counts above.                                                                                                                                                         |
+| `security:audit`, `security:secrets`, `security:osv`, `security:check`                                            | Executed through the combined scanner command. Image check and SBOM run separately.                                                                                                                              |
+| `setup`, `setup:certs`, `wallet:create:testnet`                                                                   | Temporary configuration and simulated Docker and OpenSSL commands. Fresh provisioning on this installation is prohibited.                                                                                        |
+| `config:validate`, `doctor`, `sandbox:up`, `seller:start`, `buyer:dry-run`                                        | Existing configuration, local services, read-only network checks and cached dry runs.                                                                                                                            |
+| `payments:status`, `budget:status`, `audit:verify`, `emergency:status`                                            | Existing stores. Also checked `payments:verify`, `audit:alerts` and `audit:log`.                                                                                                                                 |
+| `buyer:testnet`, `test:e2e:testnet`                                                                               | [CLI tests](../tests/integration/cli.test.ts) cover refusal with default settings and simulated purchases or repeats. The original live demonstration predates this revision.                                    |
+| `payments:reconcile`, `emergency:stop`, `emergency:resume`                                                        | Simulated command dispatch, [interactive checks](../tests/integration/confirmation.test.ts) and [recovery tests](../tests/recovery) using disposable stores. Approval and cancellation used simulated terminals. |
+| `sandbox:down`                                                                                                    | Simulated dispatch retaining volumes. The original installation used Compose stop so exit codes remained available.                                                                                              |
+
 ## Local regression checks
 
-The starting commit `ae1be8eafa32d61027b7e5161e23ed7966fabaab` matched remote main and the [successful hosted run](https://github.com/suiee8/402x/actions/runs/50489703584). The local candidate has no hosted result.
+The following historical results cover `44f809c`. Its starting commit `ae1be8eafa32d61027b7e5161e23ed7966fabaab` matched remote main and the [successful hosted run](https://github.com/suiee8/402x/actions/runs/50489703584).
 
 ### Simulation
 
@@ -87,6 +149,6 @@ Two [ledger cases](../tests/unit/ledger.test.ts) failed before the fix. At the d
 
 ## Scope
 
-- **BLOCKED** for native macOS verification on this Windows host and for independent security review by another party.
+- **BLOCKED** for native macOS verification on this Windows host. Independent security review remains a prerequisite for any future financial activation.
 - **NOT RUN** for fresh wallet creation, a human-confirmed live approval or another payment on this installation. The original purchase is final for the demo. The prompt tests used disposable state.
 - **DISABLED** for mainnet and external LLMs. No real-money transaction occurred.

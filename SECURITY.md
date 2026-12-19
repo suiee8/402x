@@ -2,6 +2,8 @@
 
 402x is an experimental Base Sepolia demonstration. Use a dedicated low-balance test wallet and faucet USDC. The current profile disables mainnet. An independent security assessment is outstanding.
 
+The [runtime scan](docs/TEST_RESULTS.md#security-scans) records medium and low findings in the base image. Remediation and independent review are prerequisites for any future financial activation.
+
 If payment state is uncertain, run `npm run emergency:stop` and follow [incident response](docs/INCIDENT_RESPONSE.md). Retain both original databases, the wallet volumes and the audit history.
 
 Approval, cancellation and resumption require an interactive operator terminal. Treat an unexpected prompt as a reason to stop and inspect the purchase and audit locally. An expired approval grants no authority. An already issued signature can still settle.

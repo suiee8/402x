@@ -10,6 +10,8 @@ The `5952fba` approval changes use the existing toolchain and Node's built-in te
 
 ## Protocol and trust references
 
+The original brief review checked the linked specifications and installed ESM implementations and declarations. The SDK's Base Sepolia default asset matches the configured Circle contract. The installed client generates 32 random bytes per nonce, uses zero for the starting time and adds the advertised timeout to the current second. The test profile rejects alternate transfer mechanisms. The [Node HTTP response API](https://nodejs.org/api/http.html#messagerawtrailers) exposes trailing fields after the response ends. The transport rejects these and combines individual request deadlines with the receipt deadline using [AbortSignal.any](https://nodejs.org/api/globals.html#static-method-abortsignalanysignals).
+
 - Check the [Foundation](https://www.x402.org/), [protocol overview](https://docs.x402.org/), [v2 specification](https://github.com/x402-foundation/x402/blob/main/specs/x402-specification-v2.md) and [payment identifier](https://docs.x402.org/extensions/payment-identifier). Local uniqueness and the signed nonce enforce replay protection independently of the extension.
 - The signer allows only [transfer with authorization](https://eips.ethereum.org/EIPS/eip-3009). Receipt verification requires a later head and canonical L2 inclusion. Ethereum batch finality is a separate stage. [Base finality](https://docs.base.org/specifications/transactions/transaction-finality)
 - The [CDP overview](https://docs.cdp.coinbase.com/x402/welcome), [facilitator](https://docs.cdp.coinbase.com/x402/seller/facilitator) and [production configuration](https://docs.cdp.coinbase.com/x402/seller/production-configuration) inform the disabled migration design.
@@ -31,6 +33,8 @@ The [Foundation repository](https://github.com/x402-foundation/x402/tree/6025422
 | TypeScript                                               | 6.0.3                   | Latest compatible stable 6.x. typescript-eslint 8.76.0 requires TypeScript below 6.1.0, excluding 7.1.2 |
 | ESLint / Prettier                                        | 10.17.0 / 3.10.3        | Development only                                                                                        |
 | Vitest / coverage-v8                                     | 5.1.2                   | Offline test tooling                                                                                    |
+| @types/node / @types/express                             | 26.6.12 / 5.0.6         | Type declarations for the runtime and seller                                                            |
+| typescript-eslint / Ollama                               | 8.76.0 / 0.40.24        | Lint integration and digest-pinned model runtime                                                        |
 | Gitleaks / OSV-Scanner / Trivy                           | 8.30.1 / 2.8.0 / 0.77.0 | Release artifact digests checked against upstream                                                       |
 | [Qwen 2.5 0.5B](https://ollama.com/library/qwen2.5:0.5b) | a8b0c5157701            | Local low-memory option, full manifest and layer hashes verified                                        |
 | [Qwen 2.5 1.5B](https://ollama.com/library/qwen2.5:1.5b) | 65ec06548149            | Local large option, full manifest and layer hashes verified                                             |

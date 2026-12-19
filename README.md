@@ -19,7 +19,7 @@ flowchart LR
   Base --> Inspector --> Controller
 ```
 
-The local model selects a registered resource ID. The seller returns a 402 challenge. The buyer checks the exact offer, reserves budget and permits one EIP-3009 authorization. The facilitator submits the transfer. The buyer checks the USDC events and consumed nonce independently before summarizing the weather. The planner has no signing interface or wallet mount.
+The local model selects a registered resource ID. The seller returns an HTTP 402 challenge. The buyer checks the exact offer, reserves budget and permits one EIP-3009 authorization. The facilitator submits the transfer. The buyer checks the USDC events and consumed nonce independently before summarizing the weather. The planner has no signing interface or wallet mount. The only supported network is Base Sepolia, chain 84532.
 
 See [architecture](docs/ARCHITECTURE.md), [setup and troubleshooting](docs/TESTNET_SETUP.md), [policy settings](docs/SECURITY.md), [threat model](docs/THREAT_MODEL.md), [test results](docs/TEST_RESULTS.md), [incident response](docs/INCIDENT_RESPONSE.md) and [disabled migration plan](docs/MAINNET_CHECKLIST.md).
 
@@ -33,6 +33,8 @@ Use Node 26.15.1 and npm 11.21.3. To check the workspace without signing, run:
 npm ci --ignore-scripts
 npm run verify
 ```
+
+The project pins all five x402 packages to 2.34.0, viem to 2.58.14, Express to 5.3.0, Zod to 4.6.7 and TypeScript to 6.0.3. The [version table](docs/VERIFIED_DEPENDENCIES.md#version-record) explains compiler compatibility. Use the [test record](docs/TEST_RESULTS.md) to distinguish simulations, cached reads and the single live demonstration.
 
 ## Resume an existing wallet
 
@@ -55,6 +57,21 @@ npm run buyer:dry-run
 Keep `.env` local with `EXECUTION_MODE=dry-run`, `ENABLE_LIVE_TESTNET_TESTS=false`, `ENABLE_EXTERNAL_LLM=false` and `ENABLE_MAINNET=false`. The profile accepts only Base Sepolia, chain 84532. The public addresses in the file must match the original wallet and ledger. The wallet and offline receiving key live in separate Docker volumes. Only the isolated payment service gets the buyer key at runtime.
 
 ### Read the result
+
+The built-in request is “Get the Mumbai demonstration weather report. You may spend up to 0.001 test USDC.” The cached output from the original installation includes these values.
+
+```text
+Mumbai demonstration weather (29 °C, 72% humidity, Partly cloudy)
+{
+  "status": "CACHE_HIT",
+  "network": "eip155:84532",
+  "chargedThisRun": "0",
+  "receipt": "https://sepolia.basescan.org/tx/0xf1e57b21279c26e4f1cb07d8dbeb5ebfb43113ad7f4663b8539a7aa22efe44d9",
+  "remainingTestUSDC": "0.099"
+}
+```
+
+The remaining allowance shown here is for the settlement day. The first successful purchase reports `CONFIRMED` and a charge of `0.001 test USDC`. Completed requests use the offline ledger role. Missing cached data stops the request. Never reset payment state to obtain another demonstration.
 
 For the original installation expect `COMPLETED`, `unresolved: false`, no approval, and a successful keyless receipt check. The cached report shows Mumbai, 29 °C, 72% humidity and partly cloudy conditions. Look for `CACHE_HIT`, `chargedThisRun` equal to `0` and the original receipt URL. Each cache read adds an audit event. Run `npm run budget:status` for the UTC day's remaining allowance and `npm run audit:log` for the local history.
 
@@ -94,6 +111,8 @@ pwsh -NoProfile -Command '$env:EXECUTION_MODE="testnet"; $env:ENABLE_LIVE_TESTNE
 
 On a POSIX shell use `EXECUTION_MODE=testnet ENABLE_LIVE_TESTNET_TESTS=true npm run test:e2e:testnet`.
 
+The separate `npm run buyer:testnet` command runs a single buyer task in explicitly selected testnet mode. It can authorize spending. The end-to-end command adds a second opt-in, balance checks, a cache repeat and a receipt check. Use only `npm run buyer:dry-run` to repeat the completed purchase on the original machine.
+
 Verify with `npm run payments:verify`, `npm run payments:status` and `npm run audit:verify`. Check for a confirmed receipt, one signature, one submission, one settlement and no unresolved authorization. The buyer independently checks the USDC transfer and consumed nonce over the Base Sepolia public RPC. That RPC remains a trust dependency.
 
 The default test suite uses synthetic identities and simulated settlement. Only the separately authorized testnet command above can exercise the complete live test. Future real-money work requires the independent [migration gates](docs/MAINNET_CHECKLIST.md) and is disabled in this repository.
@@ -112,7 +131,9 @@ Resume interactively with `npm run emergency:resume` only after resolving the ca
 
 Run `npm run verify` for the local build, lint, formatting, type checks, worker race and coverage suite. Use `npm run security:audit`, `npm run security:osv`, `npm run security:secrets`, `npm run security:image` and `npm run security:sbom` for the scanner and inventory checks. Inspect spending with `npm run budget:status` and exceptions with `npm run audit:alerts`.
 
-For a narrower offline check use `npm run test:unit`, `npm run test:integration`, `npm run test:adversarial`, `npm run test:concurrency` or `npm run test:recovery`. The full gate runs `npm run typecheck`, `npm run lint`, `npm run format:check`, `npm run build`, the compiled worker test and `npm run test:coverage`. The live sandbox probes also check clean shutdown of two disposable relays without mounting payment state.
+`npm run security:check` combines the lockfile, registry, OSV and secret checks. The image gate checks high and critical findings. The [full scan](docs/TEST_RESULTS.md#security-scans) also found unresolved medium and low issues in the pinned Debian runtime. Keep financial activation disabled.
+
+Use `npm run test` for the offline suite without coverage. For a narrower check use `npm run test:unit`, `npm run test:integration`, `npm run test:adversarial`, `npm run test:concurrency` or `npm run test:recovery`. The full gate runs `npm run typecheck`, `npm run lint`, `npm run format:check`, `npm run build`, the compiled worker tests and `npm run test:coverage`. The live sandbox probes also check clean shutdown of two disposable relays without mounting payment state.
 
 Pushes to main and pull requests run [the security workflow](.github/workflows/phase1.yml). The job reads the repository, scans history with Gitleaks and builds a separate test image. Its package installation needs the public registry. Tests run offline and never start the payment sandbox. Keep the GitHub Actions paid budget blocked at zero. Review [Dependabot updates](.github/dependabot.yml) manually, especially coordinated SDK versions, Node pins and image digests. Neither automerging nor deployment is configured.
 
@@ -125,4 +146,4 @@ MSYS_NO_PATHCONV=1 sh infra/ci/verify.sh
 
 ## Continue in Codex
 
-Open this folder in the intended Business workspace with access to the private repository. Start the task with “Read AGENTS.md and docs/HANDOFF.md and continue Phase 1 from the latest checkpoint.” Git carries the source and handoff. The conversation, ignored configuration and original Docker volumes stay separate. A cloud checkout can run offline tests. Use the original local machine for payment verification.
+Open this folder in a workspace with repository access. Start the task with “Read AGENTS.md and docs/HANDOFF.md and continue Phase 1 from the latest checkpoint.” Git carries the source and handoff. The conversation, ignored configuration and original Docker volumes stay separate. A cloud checkout can run offline tests. Use the original local machine for payment verification.
