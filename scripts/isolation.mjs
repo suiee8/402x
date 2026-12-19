@@ -72,6 +72,7 @@ for (const [name, spec] of Object.entries(services)) {
   assert.deepEqual(actual.sort(), mounts[name].sort());
   if (name.endsWith('-relay')) {
     assert.deepEqual(Object.keys(spec.networks), [name.replace('-relay', '-only')]);
+    assert.equal(spec.stop_grace_period, '40s');
   } else {
     assert.equal(spec.network_mode, name === 'planner' ? 'service:ollama' : 'none');
   }

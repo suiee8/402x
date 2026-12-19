@@ -31,7 +31,7 @@
     "doctor": "node dist/scripts/operator.js doctor",
     "sandbox:up": "npm run build && node dist/scripts/operator.js up",
     "sandbox:down": "node dist/scripts/operator.js down",
-    "sandbox:test": "node scripts/isolation.mjs",
+    "sandbox:test": "node scripts/isolation.mjs && node scripts/check-relays.mjs",
     "seller:start": "npm run build && node dist/scripts/operator.js seller",
     "buyer:dry-run": "node dist/scripts/operator.js dry-run",
     "buyer:testnet": "node dist/scripts/operator.js buy",

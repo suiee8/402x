@@ -48,6 +48,7 @@ x-env: &public
 services:
   rpc-relay:
     <<: *image
+    stop_grace_period: 40s
     command: [dist/infra/containers/relay.js, rpc]
     networks: [rpc-only]
     volumes: [rpc:/rpc]
@@ -59,6 +60,7 @@ services:
       timeout: 8s
   facilitator-relay:
     <<: *image
+    stop_grace_period: 40s
     command: [dist/infra/containers/relay.js, facilitator]
     networks: [facilitator-only]
     volumes: [facilitator:/facilitator]

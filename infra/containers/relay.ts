@@ -35,6 +35,9 @@ export function relay(role: 'rpc' | 'facilitator') {
   });
   server.maxConnections = 12;
   server.listen(path, () => chmodSync(path, 0o600));
+  // As container PID 1, handle Compose shutdown explicitly. Stop accepting new
+  // connections and let existing streams finish under their normal timeouts.
+  process.once('SIGTERM', () => server.close());
 }
 const kind = process.argv[2];
 check(kind === 'rpc' || kind === 'facilitator', 'INVALID_RELAY');
