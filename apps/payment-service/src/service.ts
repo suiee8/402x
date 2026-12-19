@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import type { Policy } from '../../../packages/config/index.js';
 import { type Ledger } from '../../../packages/ledger/index.js';
 import { type Transport } from '../../../packages/network/index.js';
@@ -9,12 +10,13 @@ import {
   nowSec,
   parseJson,
   reason,
+  readHeader,
   weather,
   type Clock,
   type Task,
 } from '../../../packages/shared/index.js';
 import { validatedPlan } from '../../buyer/src/controller.js';
-import { validateChallenge } from './challenge.js';
+import { checkPaidHeader, validateChallenge } from './challenge.js';
 import { authorize } from './authorization.js';
 import type { Wallet } from './signer.js';
 import { type ChainReader, settlementHash } from './settlement.js';
@@ -76,6 +78,20 @@ export async function purchase(ctx: Context, task: Task, plan: unknown) {
       ctx.wallet(),
       quote,
       (n) => chain.unused(n),
+    );
+    // The SDK receives a separate copy. Check the final immutable bytes against the
+    // original quote and the authorization persisted by the restricted signer.
+    const { full, auth } = checkPaidHeader(header, p, clock());
+    const signed = db.authorization();
+    check(
+      isDeepStrictEqual(readHeader(header), full) &&
+        isDeepStrictEqual(full.accepted, quote.required.accepts[0]) &&
+        isDeepStrictEqual(full.resource, quote.required.resource) &&
+        auth.nonce === nonce &&
+        nonce === signed.nonce &&
+        auth.validBefore === String(signed.expiry) &&
+        !signed.sent,
+      'SIGNED_PAYLOAD_CHANGED',
     );
     db.submitting(task, nonce);
     // A single signed request. No retry wrapper, fallback seller or recursive 402 handling.

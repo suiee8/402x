@@ -21,7 +21,7 @@ export async function authorize(
   const signer = restrictedSigner(p, t, ledger, clock, block, wallet, quote.receivedAt, unused);
   const core = new x402Client().register(NETWORK, new ExactEvmScheme(signer));
   const http = new x402HTTPClient(core);
-  const signed = await http.createPaymentPayload(quote.required);
+  const signed = await http.createPaymentPayload(structuredClone(quote.required));
   signed.extensions = paidExtensions(p);
   const header = http.encodePaymentSignatureHeader(signed)['PAYMENT-SIGNATURE'];
   check(header, 'MISSING_AUTHORIZATION');
