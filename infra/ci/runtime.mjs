@@ -36,6 +36,23 @@ const db = new DatabaseSync(':memory:');
 assert.equal(db.prepare('SELECT 1 AS result').get().result, 1);
 db.close();
 assert.equal(process.versions.openssl, '3.5.10');
+// Check the upstream revision in every relevant installed package's SPDX record.
+const sources = {};
+for (const item of inventory) {
+  const [name, version] = item.split('=');
+  const project = ['libgcc', 'libatomic', 'libstdc++'].includes(name) ? 'gcc' : 'glibc';
+  if (project === 'glibc' && !/^(glibc-|ld-linux-)/.test(name)) continue;
+  const file = '/var/lib/db/sbom/' + name + '-' + version + '.spdx.json';
+  const entries = JSON.parse(readFileSync(file, 'utf8')).packages.filter(
+    (pkg) => pkg.name === 'gnutools/' + project,
+  );
+  assert.equal(entries.length, 1, name);
+  const sha = entries[0].downloadLocation.match(/-([a-f0-9]{40})\.tar\.gz$/)?.[1];
+  assert(sha, name);
+  assert.equal(entries[0].versionInfo, project === 'gcc' ? 'releases/gcc-16.2.0' : sha);
+  if (sources[project]) assert.equal(sources[project], sha, name);
+  sources[project] = sha;
+}
 console.log(
-  JSON.stringify({ node: process.version, openssl: process.versions.openssl, inventory }),
+  JSON.stringify({ node: process.version, openssl: process.versions.openssl, inventory, sources }),
 );

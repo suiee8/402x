@@ -111,4 +111,5 @@ jobs:
           for id in CVE-2026-95690 CVE-2026-121481; do
             fetch_record "https://cveawg.mitre.org/api/cve/$id" "$id"
           done
+          node infra/ci/upstream.mjs "$RUNNER_TEMP"
           node infra/ci/patch-record.mjs "$RUNNER_TEMP" >> "$GITHUB_STEP_SUMMARY"

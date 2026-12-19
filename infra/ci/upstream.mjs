@@ -1,0 +1,95 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+// Fixed input set from the historical review. See docs/TEST_RESULTS.md for attribution.
+const gcc = {
+  'CVE-2026-95619': 'd6f4bc858383e071b1a1e2b303f6622b614c37a1',
+  'CVE-2026-102010': '4fcaf5b1154d9cb929c5e47b509f59a801e94a5c',
+  'CVE-2026-114690': 'c1f32b67510f6f9998deadaef5090b6663adb979',
+  'CVE-2026-114691': '2fd8866591b5aea7098835f80ab7e176382175ae',
+  'CVE-2026-115455': '5d419c69ce2e6b86d7da75f18736904885674219',
+  'CVE-2026-115456': 'f69969225a091c2dc6c70f0cf2a43cca1ec25318',
+  'CVE-2026-125709': '68b1b9056c70acb31f2964963b51c480ff820602',
+};
+const glibc = {
+  'CVE-2026-145112': ['0034', '7a7432bf063144d8b581fb62b64bbb13daa12ddd'],
+  'CVE-2026-146837': ['0035', null],
+  'CVE-2026-148716': ['0037', '130a7a71ac164a3f1027acd4f0448eb77f903423'],
+};
+const older = {
+  'CVE-2010-4756': ['mitre', false],
+  'CVE-2018-20796': ['mitre', false],
+  'CVE-2019-9192': ['mitre', true],
+  'CVE-2019-1010022': ['dwf', true],
+  'CVE-2019-1010023': ['dwf', true],
+  'CVE-2019-1010024': ['dwf', true],
+  'CVE-2019-1010025': ['dwf', true],
+};
+const dir = process.argv[2];
+const read = (name) => JSON.parse(readFileSync(join(dir, name + '.json'), 'utf8'));
+const sources = read('runtime').sources;
+assert.deepEqual(sources, {
+  gcc: '78d4ac73dd391005b895a6148cd9831e28e1208b',
+  glibc: 'ee48e27846ae649d15d995b2acd74449ee697138',
+});
+// Fetch only public release metadata on the host. Image checks have no network.
+function fetchText(url) {
+  return execFileSync(
+    'curl',
+    [
+      '-fsSL',
+      '--proto',
+      '=https',
+      '--proto-redir',
+      '=https',
+      '--max-time',
+      '25',
+      '--retry',
+      '2',
+      url,
+    ],
+    { encoding: 'utf8', timeout: 85000 },
+  );
+}
+function includesCommit(project, sha) {
+  const base =
+    'https://gitlab.com/api/v4/projects/gnutools%2F' + project + '/repository/merge_base';
+  const query = new URLSearchParams([
+    ['refs[]', sources[project]],
+    ['refs[]', sha],
+  ]);
+  const { id } = JSON.parse(fetchText(base + '?' + query));
+  assert.match(id, /^[a-f0-9]{40}$/);
+  return id === sha;
+}
+const results = {};
+for (const [id, [provider, disputed]] of Object.entries(older)) {
+  const record = JSON.parse(fetchText('https://cveawg.mitre.org/api/cve/' + id));
+  assert.equal(record.cveMetadata.cveId, id);
+  assert.equal(record.cveMetadata.state, 'PUBLISHED');
+  const cna = record.containers.cna;
+  assert.equal(cna.providerMetadata.shortName, provider);
+  assert.equal(cna.tags?.includes('disputed') ?? false, disputed, id);
+  results[id] = disputed ? 'Registry dispute' : 'Review required';
+}
+for (const [id, [number, sha]] of Object.entries(glibc)) {
+  const url = 'https://gitlab.com/gnutools/glibc/-/raw/master/advisories/GLIBC-SA-2026-' + number;
+  const advisory = fetchText(url);
+  assert(advisory.split('\n').includes('CVE-Id: ' + id));
+  if (sha) {
+    assert(advisory.includes('Fix-Commit: ' + sha + ' (2.44-'));
+    assert(includesCommit('glibc', sha), id);
+    results[id] = '[Patched in source](' + url + ')';
+  } else {
+    assert(!/^Fix-Commit:/m.test(advisory), id + ' has new patch information');
+    results[id] = '[No upstream fix listed](' + url + ')';
+  }
+}
+for (const [id, sha] of Object.entries(gcc)) {
+  assert(!includesCommit('gcc', sha), id + ' needs reassessment');
+  results[id] = '[Backport unverified](https://gitlab.com/gnutools/gcc/-/commit/' + sha + ')';
+}
+assert.equal(Object.keys(results).length, 17);
+writeFileSync(join(dir, 'upstream.json'), JSON.stringify(results));
