@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "environment": "testnet",
+  "network": "eip155:84532",
+  "chainId": 84532,
+  "asset": {
+    "symbol": "USDC",
+    "address": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    "decimals": 6,
+    "domainName": "USDC",
+    "domainVersion": "2"
+  },
+  "allowedSchemes": [
+    "exact"
+  ],
+  "allowedTransferMethods": [
+    "eip3009"
+  ],
+  "limits": {
+    "maxRequestAtomic": "10000",
+    "maxDailyAtomic": "100000",
+    "approvalAboveAtomic": "5000",
+    "maxPaidResourcesPerTask": 1,
+    "maxConcurrentPayments": 1,
+    "maxAuthorizationsPerPurchase": 1,
+    "maxSignedSubmissionsPerPurchase": 1,
+    "maxUnpaidAttempts": 2,
+    "maxPaymentsPerMinute": 5,
+    "maxAuthorizationSeconds": 60
+  },
+  "mainnetEnabled": false
+}

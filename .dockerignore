@@ -4,6 +4,7 @@
 !.npmrc
 !dist/
 !dist/apps/**
+!dist/infra/**
 !dist/packages/**
 !dist/scripts/**
 !config/

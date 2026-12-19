@@ -1,0 +1,300 @@
+import {DatabaseSync} from 'node:sqlite';
+import {existsSync,readFileSync} from 'node:fs';
+import type {Policy} from '../config/index.js';
+import {evaluate,validTask} from '../policy/index.js';
+import {check, GuardError, hash32, ID, nowSec, parseJson, sha256, taskSchema, weather, type Clock, type Task, type Weather} from '../shared/index.js';
+import {append,exposure,utcDay,verifyAudit} from '../audit/index.js';
+import {approvalBinding} from '../approvals/index.js';
+
+const graph = {
+ CREATED:['CHALLENGE_VALIDATED','DENIED'],
+ CHALLENGE_VALIDATED:['APPROVAL_PENDING','APPROVED'],
+ APPROVAL_PENDING:['APPROVED','EXPIRED','CANCELLED'],
+ APPROVED:['RESERVED','CANCELLED','EXPIRED'],
+ RESERVED:['SIGNING','FAILED_BEFORE_SIGNING','CANCELLED'],
+ SIGNING:['SIGNED','SETTLEMENT_UNKNOWN','RECONCILIATION_REQUIRED'],
+ SIGNED:['SUBMITTING','SETTLEMENT_UNKNOWN','RECONCILIATION_REQUIRED'],
+ SUBMITTING:['SETTLEMENT_PENDING','SETTLEMENT_UNKNOWN','RECONCILIATION_REQUIRED'],
+ SETTLEMENT_PENDING:['SETTLED','SETTLEMENT_UNKNOWN','RECONCILIATION_REQUIRED'],
+ SETTLEMENT_UNKNOWN:['RECONCILIATION_REQUIRED','SETTLED'],
+ RECONCILIATION_REQUIRED:['SETTLED'],
+ SETTLED:['DELIVERY_VALIDATED','PAID_DELIVERY_FAILED'],
+ DELIVERY_VALIDATED:['COMPLETED'],
+ COMPLETED:[], PAID_DELIVERY_FAILED:[], CANCELLED:[], EXPIRED:[], DENIED:[], FAILED_BEFORE_SIGNING:[]
+} as const;
+export type State=keyof typeof graph;
+export function allowedTransition(from:State,to:State){
+ const next:readonly State[]=graph[from];
+ return next.includes(to);
+}
+function isState(s:unknown):s is State{return typeof s==='string'&&Object.hasOwn(graph,s)}
+export class Ledger {
+ private readonly db:DatabaseSync;
+ private readonly p:Policy;
+ private readonly time:Clock;
+ constructor(file:string,policy:Policy,clock:Clock=nowSec,create=false){
+  this.p=policy;this.time=clock;
+  const fresh=file===':memory:' || !existsSync(file);
+  check(!fresh || create || file===':memory:','LEDGER_UNINITIALIZED');
+  this.db=new DatabaseSync(file,{allowExtension:false});
+  try{
+   this.db.exec('PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON; PRAGMA trusted_schema=OFF;');
+   if(fresh){
+    this.transaction(()=>{
+     this.db.exec(readFileSync('migrations/001-buyer.sql','utf8'));
+     this.db.prepare('INSERT INTO control(id,buyer,seller,lastTime,version) VALUES(1,?,?,?,1)').run(policy.buyer,policy.recipient,this.time());
+     append(this.db,policy,this.time(),'INITIALIZED');
+    });
+   }
+   check(this.db.prepare('PRAGMA quick_check').get()?.quick_check==='ok','LEDGER_CORRUPT');
+   this.integrity();
+  }catch(e){this.db.close();throw e}
+ }
+ close(){this.db.close()}
+ private transaction<T>(fn:()=>T):T{
+  this.db.exec('BEGIN IMMEDIATE');
+  try{const result=fn();this.db.exec('COMMIT');return result}
+  catch(e){this.db.exec('ROLLBACK');throw e}
+ }
+ private control(){
+  const c=this.db.prepare('SELECT * FROM control WHERE id=1').get();
+  check(c?.version===1 && c.buyer===this.p.buyer && c.seller===this.p.recipient,'LEDGER_BINDING');
+  return c;
+ }
+ integrity(){
+  this.control();
+  const audit=verifyAudit(this.db);
+  check(audit.events>=1,'AUDIT_EMPTY');
+  return audit;
+ }
+ private checkOpen(){
+  const c=this.control(),now=this.time();
+  check(c.halted===0,'HALTED');
+  check(typeof c.lastTime==='number' && now>=c.lastTime,'CLOCK_ROLLBACK');
+  this.db.prepare('UPDATE control SET lastTime=? WHERE id=1').run(now);
+  return now;
+ }
+ private row(){return this.db.prepare('SELECT * FROM purchases WHERE id=?').get(this.p.purchaseId)}
+ state():State|null{
+  const r=this.row();
+  if(!r)return null;
+  check(isState(r.state),'CORRUPT_STATE');return r.state;
+ }
+ private task(){
+  const raw=this.row()?.task;
+  check(typeof raw==='string','TASK_MISSING');
+  return taskSchema.parse(parseJson(raw));
+ }
+ private transition(to:State,tx:string|null=null){
+  const state=this.state();
+  check(state && allowedTransition(state,to),'INVALID_TRANSITION');
+  const r=this.db.prepare('UPDATE purchases SET state=?,updated=? WHERE id=? AND state=?')
+   .run(to,this.time(),this.p.purchaseId,state);
+  check(r.changes===1,'TRANSITION_CONFLICT');
+  append(this.db,this.p,this.time(),to,this.task().taskId,tx);
+ }
+ record(event:string,t?:Task){
+  this.transaction(()=>append(this.db,this.p,this.time(),event,t?.taskId??null));
+ }
+ log(){
+  this.integrity();
+  return this.db.prepare('SELECT body FROM audit ORDER BY seq').all().map(e=>parseJson(String(e.body)));
+ }
+ status(){
+  const p=this.p,spent=exposure(this.db,this.time());
+  const r=this.db.prepare('SELECT tx,settledDay FROM reservations WHERE id=?').get(p.purchaseId);
+  return {halted:this.control().halted===1,state:this.state(),purchaseId:p.purchaseId,
+    tx:r?.tx??null,exposure:spent.toString(),remaining:(p.day-spent).toString(),day:utcDay(this.time()),
+    unresolved:!!r&&!r.settledDay,approval:this.pending()};
+ }
+ stop(){
+  this.transaction(()=>{
+    this.db.exec('UPDATE control SET halted=1 WHERE id=1');
+    this.cancelUnsigned();
+    append(this.db,this.p,this.time(),'EMERGENCY_STOP');
+  });
+ }
+ resume(){
+  this.transaction(()=>{
+   check(!this.status().unresolved,'RECONCILIATION_REQUIRED');
+   this.db.exec('UPDATE control SET halted=0 WHERE id=1');this.checkOpen();
+   append(this.db,this.p,this.time(),'OPERATOR_RESUME');
+  });
+ }
+ private cancelUnsigned(){
+  const s=this.state();
+  if(s==='APPROVAL_PENDING'||s==='APPROVED'||s==='RESERVED'){
+   this.db.prepare('UPDATE approvals SET consumed=1 WHERE id=?').run(this.p.purchaseId);
+   this.db.prepare('DELETE FROM reservations WHERE id=? AND tx IS NULL').run(this.p.purchaseId);
+   this.transition('CANCELLED');
+  }
+ }
+ cancel(){
+  this.transaction(()=>{
+   const s=this.state();check(s==='APPROVAL_PENDING'||s==='APPROVED'||s==='RESERVED','CANNOT_CANCEL');
+   this.cancelUnsigned();
+  });
+ }
+ cached(){
+  if(this.state()!=='COMPLETED')return null;
+  const r=this.db.prepare('SELECT body,digest FROM deliveries WHERE id=?').get(this.p.purchaseId);
+  check(typeof r?.body==='string' && r.digest===sha256(r.body),'DELIVERY_INTEGRITY');
+  return weather.parse(parseJson(r.body));
+ }
+ start(task:Task){
+  return this.transaction(()=>{
+   const now=this.checkOpen(),p=this.p;
+   validTask(task,now);
+   const state=this.state();
+   if(state==='COMPLETED'){
+    const data=this.cached();
+    append(this.db,p,now,'CACHE_HIT',task.taskId);
+    return data;
+   }
+   if(state==='APPROVAL_PENDING'||state==='APPROVED'){
+    const a=this.pending();
+    if(a && now>=a.expires) this.transition('EXPIRED');
+    else check(state==='APPROVED' && task.taskId===this.task().taskId,'APPROVAL_REQUIRED');
+   }else check(!state||['EXPIRED','CANCELLED','DENIED','FAILED_BEFORE_SIGNING'].includes(state),'DUPLICATE_PURCHASE');
+   const count=this.db.prepare('SELECT count(*) n FROM attempts WHERE ts>?').get(now-60);
+   check(typeof count?.n==='number' && count.n<5,'RATE_LIMIT');
+   this.db.prepare('INSERT INTO attempts(ts,purchase) VALUES(?,?)').run(now,p.purchaseId);
+   append(this.db,p,now,'DISCOVERY',task.taskId);
+   return null;
+  });
+ }
+ pending(){
+  const a=this.db.prepare('SELECT * FROM approvals WHERE id=? AND consumed=0').get(this.p.purchaseId);
+  if(!a)return null;
+  return {binding:ID.parse(a.binding),expires:Number(a.expires),authorized:a.authorized===1,task:this.task()};
+ }
+ approve(binding:string){
+  this.transaction(()=>{
+   const now=this.checkOpen(),a=this.pending(),r=this.row();
+   check(a && !a.authorized && binding===a.binding && this.state()==='APPROVAL_PENDING','INVALID_APPROVAL');
+   check(now<a.expires,'APPROVAL_EXPIRED');
+   check(typeof r?.challenge==='string' && approvalBinding(this.p,a.task,r.challenge,a.expires)===binding,'APPROVAL_MISMATCH');
+   this.db.prepare('UPDATE approvals SET authorized=1 WHERE id=?').run(this.p.purchaseId);
+   this.transition('APPROVED');
+  });
+ }
+ reserve(task:Task,challenge:string,amount:bigint,balance:bigint){
+  return this.transaction(()=>{
+   const now=this.checkOpen(),p=this.p,id=p.purchaseId;
+   check(p.mode==='testnet','DRY_RUN');
+   ID.parse(challenge);
+   const decision=evaluate(p,task,exposure(this.db,now),balance,amount,now);
+   const prior=this.state();
+   if(prior!=='APPROVED'){
+    check(!prior || ['EXPIRED','CANCELLED','DENIED','FAILED_BEFORE_SIGNING'].includes(prior),'DUPLICATE_PURCHASE');
+    if(prior){
+     this.db.prepare('DELETE FROM approvals WHERE id=?').run(id);
+     this.db.prepare('DELETE FROM purchases WHERE id=? AND NOT EXISTS (SELECT 1 FROM authorizations WHERE id=?)').run(id,id);
+    }
+    this.db.prepare("INSERT INTO purchases VALUES(?,?,?,?,?,'CREATED',?,?)").run(id,JSON.stringify(task),p.digest,challenge,amount,now,now);
+    append(this.db,p,now,'CREATED',task.taskId);
+    this.transition('CHALLENGE_VALIDATED');
+    if(decision.approvalRequired){
+      const expires=Math.min(now+90,task.deadline);
+      this.db.prepare('INSERT INTO approvals(id,binding,expires) VALUES(?,?,?)').run(id,approvalBinding(p,task,challenge,expires),expires);
+      this.transition('APPROVAL_PENDING');return false;
+    }
+    this.transition('APPROVED');
+   }
+   const row=this.row();
+   check(row?.policy===p.digest && row.challenge===challenge && row.task===JSON.stringify(task),'QUOTE_CHANGED');
+   if(decision.approvalRequired){
+    const a=this.pending();
+    check(a?.authorized && a.expires>now && a.binding===approvalBinding(p,task,challenge,a.expires),'INVALID_APPROVAL');
+    this.db.prepare('UPDATE approvals SET consumed=1 WHERE id=?').run(id);
+   }
+   check(!this.db.prepare('SELECT id FROM reservations WHERE settledDay IS NULL').get(),'ACTIVE_RESERVATION');
+   this.db.prepare('INSERT INTO reservations(id,amount,reservedAt) VALUES(?,?,?)').run(id,amount,now);
+   this.transition('RESERVED');
+   return true;
+  });
+ }
+ private recheck(t:Task){
+  const now=this.checkOpen(),p=this.p,r=this.row();
+  validTask(t,now);
+  check(p.mode==='testnet' && r?.policy===p.digest && JSON.stringify(t)===r.task,'INTENT_CHANGED');
+  const reservation=this.db.prepare('SELECT * FROM reservations WHERE id=? AND settledDay IS NULL').get(p.purchaseId);
+  check(reservation?.amount===Number(p.price)&& exposure(this.db,now)<=p.day,'RESERVATION_LOST');
+  if(p.price>p.threshold){
+    const a=this.db.prepare('SELECT * FROM approvals WHERE id=?').get(p.purchaseId);
+    check(a?.authorized===1 && a.consumed===1 && Number(a.expires)>now,'APPROVAL_EXPIRED');
+  }
+  return now;
+ }
+ beginSigning(t:Task,nonce:string,expiry:number,startBlock:bigint){
+  this.transaction(()=>{
+   const now=this.recheck(t);
+   check(expiry>now+6 && expiry<=now+60 && startBlock>=0n,'INVALID_EXPIRY');
+   this.db.prepare('INSERT INTO authorizations(nonce,id,expiry,startBlock) VALUES(?,?,?,?)')
+    .run(hash32.parse(nonce).toLowerCase(),this.p.purchaseId,expiry,String(startBlock));
+   this.transition('SIGNING');
+  });
+ }
+ signed(){this.transaction(()=>this.transition('SIGNED'))}
+ submitting(task:Task,nonce:string){
+  this.transaction(()=>{
+   const now=this.recheck(task);
+   const r=this.db.prepare('UPDATE authorizations SET sent=1 WHERE id=? AND nonce=? AND sent=0 AND expiry>?')
+    .run(this.p.purchaseId,nonce.toLowerCase(),now+6);
+   check(r.changes===1,'DUPLICATE_SUBMISSION');
+   this.transition('SUBMITTING');
+  });
+ }
+ pendingSettlement(tx:string){
+  this.transaction(()=>{
+    this.db.prepare('UPDATE authorizations SET txHint=? WHERE id=?').run(hash32.parse(tx),this.p.purchaseId);
+    this.transition('SETTLEMENT_PENDING');
+  });
+ }
+ authorization(){
+  const a=this.db.prepare('SELECT * FROM authorizations WHERE id=?').get(this.p.purchaseId);
+  check(a && typeof a.startBlock==='string','NO_AUTHORIZATION');
+  return {nonce:hash32.parse(a.nonce),expiry:Number(a.expiry),hint:a.txHint?hash32.parse(a.txHint):null,
+   startBlock:BigInt(a.startBlock),sent:a.sent===1};
+ }
+ failure(task:Task,code:string){
+  this.transaction(()=>{
+   const s=this.state();
+   if(s && this.task().taskId===task.taskId){
+    if(s==='RESERVED'){
+     this.db.prepare('DELETE FROM reservations WHERE id=?').run(this.p.purchaseId);
+     this.transition('FAILED_BEFORE_SIGNING');
+    }else if(allowedTransition(s,'SETTLEMENT_UNKNOWN'))this.transition('SETTLEMENT_UNKNOWN');
+    else if(s==='SETTLED')this.transition('PAID_DELIVERY_FAILED');
+   }
+   append(this.db,this.p,this.time(),code,task.taskId);
+  });
+ }
+ needsReview(){
+  this.transaction(()=>{
+   if(this.state()!=='RECONCILIATION_REQUIRED')this.transition('RECONCILIATION_REQUIRED');
+  });
+ }
+ settled(tx:string,blockTime:number){
+  this.transaction(()=>{
+    const id=this.p.purchaseId;
+    check(Number.isSafeInteger(blockTime)&&blockTime>0 && blockTime<=this.time()+30,'INVALID_BLOCK_TIME');
+    const r=this.db.prepare('UPDATE reservations SET settledDay=?,tx=? WHERE id=? AND settledDay IS NULL').run(utcDay(blockTime),hash32.parse(tx),id);
+    check(r.changes===1,'DUPLICATE_RECEIPT');
+    this.transition('SETTLED',tx);
+  });
+ }
+ deliver(data:Weather|null){
+  this.transaction(()=>{
+    if(data===null){this.transition('PAID_DELIVERY_FAILED');return}
+    const body=JSON.stringify(weather.parse(data));
+    this.db.prepare('INSERT INTO deliveries VALUES(?,?,?)').run(this.p.purchaseId,body,sha256(body));
+    this.transition('DELIVERY_VALIDATED');this.transition('COMPLETED');
+  });
+ }
+ assertHealthy(){
+  const c=this.control();
+  if(c.halted)throw new GuardError('HALTED');
+  this.integrity();
+ }
+}

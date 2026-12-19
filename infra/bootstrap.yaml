@@ -1,0 +1,35 @@
+name: x402-phase1
+x-bootstrap: &bootstrap
+  image: x402-phase1-bootstrap:local
+  build:
+    context: ..
+    dockerfile: infra/containers/Dockerfile
+    target: bootstrap
+  network_mode: none
+  user: "65532:65532"
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  pids_limit: 48
+  mem_limit: 192m
+  cpus: 1
+  ulimits:
+    core: 0
+services:
+  wallet-init:
+    <<: *bootstrap
+    command: [bootstrap.mjs, wallet]
+    volumes:
+      - vault:/vault
+      - offline-receiver:/seller-state
+  cert-init:
+    <<: *bootstrap
+    command: [bootstrap.mjs, certs]
+    volumes:
+      - tls:/tls
+      - trust:/trust
+volumes:
+  vault:
+  offline-receiver:
+  tls:
+  trust:
