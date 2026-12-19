@@ -1,5 +1,17 @@
 # Phase 1 verification checklist
 
+## Testnet release follow-up
+
+The [compliance matrix](SPEC_COMPLIANCE.md) separates the previous acceptance criteria from the new A–G scope.
+
+- [ ] A — Recheck the specification, dependencies, tests and coverage.
+- [ ] B — Test payment boundaries, storage, fault recovery, interoperability and model behavior.
+- [ ] C — Extend offline supply-chain controls and repository safeguards.
+- [ ] D — BLOCKED for new live scenarios without separate approval and a suitable dedicated installation.
+- [ ] E — Verify operator diagnostics, alerts and incident drills.
+- [ ] F — Verify the read-only readiness report. Mainnet stays DISABLED.
+- [ ] G — Rehearse the local release and record evidence. No publication.
+
 ## Original brief review
 
 The [section 30 record](PHASE1_AUDIT.md#section-30-acceptance-record) maps all 41 items to evidence and external dependencies. The [test record](TEST_RESULTS.md#original-brief-verification) separates offline checks, existing-installation checks and the one historical transfer. Hosted CI covers only the SHA shown in the [workflow](https://github.com/suiee8/402x/actions/workflows/phase1.yml).
