@@ -100,6 +100,19 @@ jobs:
             -v "$PWD/.env.example:/app/.env.example:ro" \
             x402-phase1-runtime:local scripts/check-workers.mjs
           node scripts/check-relays.mjs
+      - name: Compare Alpine musl on x64 with no payment stores
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker build -f infra/ci/Alpine.Dockerfile -t x402-phase1-alpine:check .
+          docker run --rm -i --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
+            x402-phase1-alpine:check --input-type=module - alpine < infra/ci/runtime.mjs | tee "$RUNNER_TEMP/candidate.json"
+          docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
+            --tmpfs /tmp:rw,noexec,nosuid,nodev,size=16m,uid=65532 \
+            -v "$PWD/scripts/check-workers.mjs:/app/scripts/check-workers.mjs:ro" \
+            -v "$PWD/.env.example:/app/.env.example:ro" \
+            x402-phase1-alpine:check scripts/check-workers.mjs
+          node scripts/check-relays.mjs --alpine
       - name: Recheck the 20 historical findings against vendor patch records
         shell: bash
         run: |
@@ -108,6 +121,9 @@ jobs:
             curl -fsSL --proto '=https' --proto-redir '=https' --max-time 60 --retry 3 "$1" -o "$RUNNER_TEMP/$2.json"
           }
           fetch_record https://packages.wolfi.dev/os/security.json wolfi
+          fetch_record https://secdb.alpinelinux.org/v3.25/main.json alpine
+          curl -fsSL --proto '=https' --proto-redir '=https' --max-time 60 --retry 3 \
+            https://raw.githubusercontent.com/wolfi-dev/advisories/main/glibc.advisories.yaml -o "$RUNNER_TEMP/glibc.yaml"
           for id in CVE-2026-95690 CVE-2026-121481; do
             fetch_record "https://cveawg.mitre.org/api/cve/$id" "$id"
           done

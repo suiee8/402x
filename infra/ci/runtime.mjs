@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { createSecureContext, rootCertificates } from 'node:tls';
+import { lookup } from 'node:dns/promises';
 
 assert.equal(process.getuid(), 65532);
 assert.equal(process.getgid(), 65532);
@@ -10,9 +11,8 @@ assert.equal(process.version, 'v26.15.1');
 for (const path of ['/bin/sh', '/sbin/apk', '/usr/bin/npm', '/var/lib/dpkg/status', '/app/.env']) {
   assert(!existsSync(path), path);
 }
-const inventory = readFileSync('/lib/apk/db/installed', 'utf8')
-  .trim()
-  .split(/\n\n+/)
+const records = readFileSync('/lib/apk/db/installed', 'utf8').trim().split(/\n\n+/);
+const inventory = records
   .map((item) =>
     item
       .match(/^P:(.+)\nV:(.+)$/m)
@@ -20,39 +20,80 @@ const inventory = readFileSync('/lib/apk/db/installed', 'utf8')
       .join('='),
   )
   .sort();
-assert.deepEqual(inventory, [
-  'ca-certificates-bundle=20261118-r0',
-  'glibc-2.44-locale-posix=2.44-r38',
-  'glibc-2.44=2.44-r38',
-  'ld-linux-2.44=2.44-r38',
-  'libatomic=16.2.0-r5',
-  'libgcc=16.2.0-r5',
-  'libstdc++=16.2.0-r5',
-  'wolfi-baselayout=20230201-r31',
-]);
 assert(rootCertificates.length > 0);
 createSecureContext({ minVersion: 'TLSv1.3' });
 const db = new DatabaseSync(':memory:');
 assert.equal(db.prepare('SELECT 1 AS result').get().result, 1);
 db.close();
 assert.equal(process.versions.openssl, '3.5.10');
-// Check the upstream revision in every relevant installed package's SPDX record.
-const sources = {};
-for (const item of inventory) {
-  const [name, version] = item.split('=');
-  const project = ['libgcc', 'libatomic', 'libstdc++'].includes(name) ? 'gcc' : 'glibc';
-  if (project === 'glibc' && !/^(glibc-|ld-linux-)/.test(name)) continue;
-  const file = '/var/lib/db/sbom/' + name + '-' + version + '.spdx.json';
-  const entries = JSON.parse(readFileSync(file, 'utf8')).packages.filter(
-    (pkg) => pkg.name === 'gnutools/' + project,
+assert.equal((await lookup('localhost', { family: 4 })).address, '127.0.0.1');
+
+// Never select a profile from the installed packages. The caller chooses the expected image.
+assert(['alpine', undefined].includes(process.argv[2]));
+if (process.argv[2] === 'alpine') {
+  const { header, sharedObjects } = process.report.getReport();
+  assert.equal(header.glibcVersionRuntime, undefined);
+  assert(sharedObjects.includes('/lib/ld-musl-x86_64.so.1'));
+  assert(!sharedObjects.some((path) => path.endsWith('/libc.so.6')));
+  assert.deepEqual(inventory, [
+    'alpine-keys=2.6-r0',
+    'alpine-release=3.25.1-r0',
+    'ca-certificates-bundle=20261020-r0',
+    'libatomic=15.2.0-r9',
+    'libgcc=15.2.0-r9',
+    'libstdc++=15.2.0-r9',
+    'musl=1.2.6-r7',
+  ]);
+  for (const name of ['libatomic', 'libstdc++', 'libgcc', 'musl']) {
+    const record = records.find((block) => block.split('\n').includes('P:' + name));
+    const commit =
+      name === 'musl'
+        ? '68e3a21a1aa6cc7d2b493f6dcf2e3489d85bccac'
+        : '21530a8b7b00b34c648a6b3744d461f32203a885';
+    assert(record.split('\n').includes('c:' + commit), name);
+  }
+  console.log(
+    JSON.stringify({
+      node: process.version,
+      openssl: process.versions.openssl,
+      inventory,
+      sharedObjects,
+    }),
   );
-  assert.equal(entries.length, 1, name);
-  const sha = entries[0].downloadLocation.match(/-([a-f0-9]{40})\.tar\.gz$/)?.[1];
-  assert(sha, name);
-  assert.equal(entries[0].versionInfo, project === 'gcc' ? 'releases/gcc-16.2.0' : sha);
-  if (sources[project]) assert.equal(sources[project], sha, name);
-  sources[project] = sha;
+} else {
+  assert.deepEqual(inventory, [
+    'ca-certificates-bundle=20261118-r0',
+    'glibc-2.44-locale-posix=2.44-r38',
+    'glibc-2.44=2.44-r38',
+    'ld-linux-2.44=2.44-r38',
+    'libatomic=16.2.0-r5',
+    'libgcc=16.2.0-r5',
+    'libstdc++=16.2.0-r5',
+    'wolfi-baselayout=20230201-r31',
+  ]);
+  // Check the upstream revision in every relevant installed package's SPDX record.
+  const sources = {};
+  for (const item of inventory) {
+    const [name, version] = item.split('=');
+    const project = ['libgcc', 'libatomic', 'libstdc++'].includes(name) ? 'gcc' : 'glibc';
+    if (project === 'glibc' && !/^(glibc-|ld-linux-)/.test(name)) continue;
+    const file = '/var/lib/db/sbom/' + name + '-' + version + '.spdx.json';
+    const entries = JSON.parse(readFileSync(file, 'utf8')).packages.filter(
+      (pkg) => pkg.name === 'gnutools/' + project,
+    );
+    assert.equal(entries.length, 1, name);
+    const sha = entries[0].downloadLocation.match(/-([a-f0-9]{40})\.tar\.gz$/)?.[1];
+    assert(sha, name);
+    assert.equal(entries[0].versionInfo, project === 'gcc' ? 'releases/gcc-16.2.0' : sha);
+    if (sources[project]) assert.equal(sources[project], sha, name);
+    sources[project] = sha;
+  }
+  console.log(
+    JSON.stringify({
+      node: process.version,
+      openssl: process.versions.openssl,
+      inventory,
+      sources,
+    }),
+  );
 }
-console.log(
-  JSON.stringify({ node: process.version, openssl: process.versions.openssl, inventory, sources }),
-);

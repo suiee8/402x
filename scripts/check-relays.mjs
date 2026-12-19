@@ -5,6 +5,9 @@ import { execFileSync } from 'node:child_process';
 const docker = (...args) =>
   execFileSync('docker', args, { windowsHide: true, encoding: 'utf8', timeout: 30000 }).trim();
 
+assert(process.argv.length === 2 || (process.argv.length === 3 && process.argv[2] === '--alpine'));
+const image =
+  process.argv[2] === '--alpine' ? 'x402-phase1-alpine:check' : 'x402-phase1-runtime:local';
 for (const role of ['rpc', 'facilitator']) {
   const id = docker(
     'create',
@@ -16,7 +19,7 @@ for (const role of ['rpc', 'facilitator']) {
     '--security-opt=no-new-privileges',
     '--tmpfs',
     `/${role}:rw,nosuid,nodev,noexec,uid=65532,gid=65532,size=1m`,
-    'x402-phase1-runtime:local',
+    image,
     'dist/infra/containers/relay.js',
     role,
   );

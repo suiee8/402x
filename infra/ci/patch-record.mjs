@@ -19,13 +19,52 @@ function baseline(label, count) {
   return ids;
 }
 
-const disputed = new Set([
-  'CVE-2010-4756',
-  'CVE-2019-1010022',
-  'CVE-2019-1010023',
-  'CVE-2019-1010024',
-  'CVE-2019-1010025',
+// Wolfi's zero-version entries need an explicit reason. Check the reviewed
+// advisory blocks and stop if a new event supersedes the original decision.
+const disputed = new Map([
+  ['CVE-2010-4756', 'CGA-5vfg-gqch-hcj5'],
+  ['CVE-2019-1010022', 'CGA-v7x3-922x-m2jv'],
+  ['CVE-2019-1010023', 'CGA-893x-vpf5-pj8r'],
+  ['CVE-2019-1010024', 'CGA-573p-mg38-75fh'],
+  ['CVE-2019-1010025', 'CGA-95xj-hfwv-q3mc'],
 ]);
+const decisions = readFileSync(join(process.argv[2], 'glibc.yaml'), 'utf8').replaceAll(
+  '\r\n',
+  '\n',
+);
+assert(decisions.includes('\npackage:\n  name: glibc\n'));
+const blocks = decisions.split(/^  - id: /m).slice(1);
+for (const [id, reference] of disputed) {
+  const matches = blocks.filter((block) => block.includes('\n      - ' + id + '\n'));
+  assert.equal(matches.length, 1, id);
+  const block = matches[0];
+  assert(block.startsWith(reference + '\n    aliases:\n'), id);
+  assert.equal(block.match(/^      - timestamp:/gm)?.length, 1, id);
+  assert.match(
+    block,
+    /^        type: false-positive-determination\n        data:\n          type: vulnerability-record-analysis-contested$/m,
+    id,
+  );
+}
+assert.equal(upstream.get('CVE-2019-9192'), 'Registry dispute');
+assert.equal(upstream.get('CVE-2010-4756'), 'Review required');
+const alpine = read('alpine');
+assert.equal(alpine.distroversion, 'v3.25');
+const gccEntries = alpine.packages.filter(({ pkg }) => pkg.name === 'gcc');
+assert.equal(gccEntries.length, 1);
+const fixes = Object.values(gccEntries[0].pkg.secfixes).flat();
+assert(fixes.length);
+for (const id of baseline('GCC', 7)) {
+  assert(
+    !fixes.some((entry) => entry.split(/\s+/).includes(id)),
+    id + ' needs Alpine package review',
+  );
+}
+const candidate = read('candidate');
+assert.equal(candidate.node, image.node);
+assert.equal(candidate.openssl, image.openssl);
+assert(candidate.inventory.includes('musl=1.2.6-r7'));
+assert(candidate.sharedObjects.includes('/lib/ld-musl-x86_64.so.1'));
 for (const [label, count, source, installed] of [
   ['GCC', 7, 'gcc', '16.2.0-r5'],
   ['glibc', 11, 'glibc-2.44', '2.44-r38'],
@@ -100,10 +139,22 @@ console.log('## Historical runtime review');
 console.log(
   'Bootstrap, runtime and downloader match. 4 patched, 1 excluded, 6 disputed and 9 pending review. Financial activation remains blocked.\n',
 );
-console.log('| Original finding | Installed | Evidence |\n| --- | --- | --- |');
+console.log(
+  '| Original finding | Installed | Evidence | Alpine comparison only |\n| --- | --- | --- | --- |',
+);
 for (const [id, lib, result] of rows) {
-  console.log(`| [${id}](https://www.cve.org/CVERecord?id=${id}) | ${lib} | ${result} |`);
+  const comparison = lib.startsWith('glibc')
+    ? 'glibc absent'
+    : lib.startsWith('GCC')
+      ? '15.2.0-r9 unverified'
+      : 'Same OpenSSL version';
+  console.log(
+    `| [${id}](https://www.cve.org/CVERecord?id=${id}) | ${lib} | ${result} | ${comparison} |`,
+  );
 }
+console.log(
+  '\nAlpine is a CI-only comparison. All six dispute classifications were verified. None counts as a patch.',
+);
 console.log(
   '\n[Wolfi package records](https://packages.wolfi.dev/os/security.json). Contested entries are not patch confirmations.',
 );
