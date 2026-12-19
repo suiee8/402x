@@ -11,10 +11,21 @@ export async function reconcile(db: Ledger, chain: ChainReader) {
   if (!db.status().unresolved) return db.status();
   check(state !== 'RESERVED', 'UNSIGNED_RESERVATION');
   db.needsReview();
-  const a = db.authorization();
-  const tx = a.hint ?? (await chain.find(a.nonce, a.startBlock));
+  const { hint, nonce, startBlock } = db.authorization();
+  let tx = hint ?? (await chain.find(nonce, startBlock));
   check(tx, 'NO_SETTLEMENT_PROOF');
-  const timestamp = await chain.confirm(tx, a.nonce, a.startBlock);
+  let timestamp: number;
+  try {
+    timestamp = await chain.confirm(tx, nonce, startBlock);
+  } catch (error) {
+    // A seller can return an unrelated hash. Only a distinct, independently verified
+    // transaction for the original authorization can supersede that hint.
+    if (!hint) throw error;
+    const found = await chain.find(nonce, startBlock);
+    if (!found || found.toLowerCase() === hint.toLowerCase()) throw error;
+    tx = found;
+    timestamp = await chain.confirm(tx, nonce, startBlock);
+  }
   db.settled(tx, timestamp);
   db.deliver(null);
   return db.status();

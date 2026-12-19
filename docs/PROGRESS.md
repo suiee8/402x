@@ -13,7 +13,9 @@
 
 ## Further hardening
 
-- [ ] Automate offline checks and secret scanning in CI and add dependency update automation. Keep live credentials, wallets and tests off CI.
-- [ ] Independently review the implementation and exercise incident recovery in a disposable environment. Preserve the original volumes.
+- [x] Configure isolated CI checks, Git history scanning and weekly Dependabot updates in `f9f7001`. Keep live credentials, wallets and tests off CI.
+- [x] Exercise emergency stop, restart, reconciliation and duplicate prevention with disposable buyer and seller databases. See the [recovery record](HANDOFF.md#incident-recovery-on-2026-12-19).
+- [ ] Confirm a successful hosted run. [The first run](https://github.com/suiee8/402x/actions/runs/50480984701) was blocked before any step ran by GitHub's account billing or spending limit. Keep the paid budget at zero.
+- [ ] Obtain an independent review of the implementation, including recovery and receipt verification.
 
 Mainnet is outside the executable profile set.

@@ -63,6 +63,18 @@ export const paid = () => ({
   headers: { 'payment-response': encode(result()) },
   body: JSON.stringify(dataset),
 });
+export function simulatedFacilitator(calls: string[]): Transport {
+  return async (route) => {
+    calls.push(route);
+    if (route === 'supported') {
+      const kinds = [{ network: NETWORK, scheme: 'exact', x402Version: 2 }];
+      return { status: 200, headers: {}, body: JSON.stringify({ kinds }) };
+    }
+    if (route !== 'verify' && route !== 'settle') throw new Error('Unexpected facilitator route');
+    const reply = route === 'verify' ? { isValid: true, payer: buyer.address } : result();
+    return { status: 200, headers: {}, body: JSON.stringify(reply) };
+  };
+}
 export function fakeContext(p = policy, clock = nowSec, file = ':memory:') {
   const ledger = new Ledger(file, p, clock, true);
   const counts = { sign: 0, submit: 0, reads: 0, settles: 0 };

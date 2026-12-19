@@ -1,10 +1,9 @@
 import { it, expect } from 'vitest';
-import { fakeContext, policy, demoTask, plan, buyer, result, tx } from '../fixtures/data.js';
+import { fakeContext, policy, demoTask, plan, simulatedFacilitator, tx } from '../fixtures/data.js';
 import { localTLS } from '../fixtures/local.js';
 import { purchase } from '../../apps/payment-service/src/service.js';
 import { SellerJournal } from '../../apps/seller/src/facilitator.js';
 import { sellerApp } from '../../apps/seller/src/routes.js';
-import { NETWORK } from '../../packages/config/index.js';
 import { dataset } from '../../apps/seller/src/resources.js';
 import { validateChallenge } from '../../apps/payment-service/src/challenge.js';
 
@@ -26,20 +25,7 @@ it('drives actual HTTPS and Express middleware with a deterministic facilitator,
   const ctx = fakeContext();
   const journal = new SellerJournal(':memory:');
   const calls: string[] = [];
-  const app = await sellerApp(
-    policy,
-    async (where) => {
-      calls.push(where);
-      const body =
-        where === 'supported'
-          ? { kinds: [{ network: NETWORK, scheme: 'exact', x402Version: 2 }] }
-          : where === 'verify'
-            ? { isValid: true, payer: buyer.address }
-            : result();
-      return { status: 200, body: JSON.stringify(body), headers: {} };
-    },
-    journal,
-  );
+  const app = await sellerApp(policy, simulatedFacilitator(calls), journal);
   const server = await localTLS(app);
   try {
     const challenge = await server.send('paid');

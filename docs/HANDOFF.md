@@ -37,7 +37,30 @@ The receipt check matched the token contract, buyer, recipient, amount, authoriz
 
 ## Offline automation milestone
 
-The Phase 1 workflow scans Git history before building a dedicated test image. The install stage uses public dependencies and verifies npm signatures. Tests run with no external network, host mounts, secrets or original ledger. Dependabot checks npm, Actions, Dockerfiles and Compose weekly. The local type check, lint, format, build and 225 offline tests passed before the first workflow push. Check the latest GitHub Actions run for hosted results.
+The Phase 1 workflow scans Git history before building a dedicated test image. The install stage uses public dependencies and verifies npm signatures. Tests run with no external network, host mounts, secrets or original ledger. Dependabot checks npm, Actions, Dockerfiles and Compose weekly.
+
+GitHub blocked the [first hosted run for f9f7001](https://github.com/suiee8/402x/actions/runs/50480984701) before any step started because of account billing or spending limits. Leave the paid budget at zero. Hosted verification remains pending. The [local CI commands](../README.md#security-automation) run the same isolated test image.
+
+## Incident recovery on 2026-12-19
+
+Resumed from a clean `main` at `f9f7001`. A seller-supplied transaction hash could prevent recovery indefinitely when it pointed to an unrelated authorization. The keyless reconciler now looks up the original nonce if the hint fails. It checks any distinct candidate against the same receipt, canonical block and consumed nonce requirements. A lookup alone cannot mark a payment settled.
+
+### Simulated tests
+
+- `npm run test:recovery` passed eight tests. The [incident tests](../tests/recovery/incident.test.ts) used temporary buyer and seller databases, local HTTPS and a simulated facilitator and RPC. They covered a lost response, an incorrect transaction hash and a rejected hash returned with different capitalization.
+- The halt persisted across restart. Without complete proof, the reservation remained locked and cancellation and resume were blocked. Verified settlement without a valid delivery produced `PAID_DELIVERY_FAILED`. Repeated reconciliation and a new request caused no second payment.
+- The locked install used Node 26.15.1, npm 11.21.3 and `npm ci --ignore-scripts`. Windows and the isolated Linux container passed type checking, lint, formatting, build and all 228 tests in 11 files. The container generated a 271-component CycloneDX report. Vitest stores its temporary token on tmpfs and recreates a report subdirectory inside the coverage mount. The container root stays read-only.
+- The rebuilt runtime passed the offline Trivy scan for high and critical vulnerabilities using the cached database.
+
+### Read-only live checks and cached dry run
+
+The original buyer ledger and seller journal on `desktop-linux` matched the receipt above, including payer, nonce and amount. Isolation probes and `npm run doctor` passed. The doctor reported 19.999 test USDC at Base Sepolia block 73791074.
+
+The keyless inspector confirmed the same transaction before and after `npm run buyer:dry-run`, with one signature, one submission and one settlement. The repeat returned `CACHE_HIT` with zero charge. The verified audit count rose from 17 to 18. The rebuilt inspector confirmed the receipt again. The purchase remained `COMPLETED` with no unresolved authorization or pending approval. The four existing services were stopped again, retaining all volumes.
+
+### Live settlement
+
+No new authorization, submission or settlement occurred during this follow-up. The original purchase remains the only live payment. Dry-run remains selected with mainnet, external LLMs and live tests disabled.
 
 ## Remaining scope
 

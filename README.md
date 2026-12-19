@@ -62,7 +62,11 @@ Verify with `npm run payments:verify`, `npm run payments:status` and `npm run au
 
 ## Incident response
 
-Run `npm run emergency:stop` to block new spending. A signed authorization may still settle. Inspect `npm run audit:log` locally. If signing may have started, use `npm run payments:reconcile` for a read-only chain lookup. It can update the local ledger but cannot sign. Missing proof keeps the reservation locked. Never submit again on a timeout or failed delivery. Cancel only an unsigned reservation through `npm run payments:cancel`. Resume interactively with `npm run emergency:resume` only after resolving the cause. Stop services with `npm run sandbox:down` to retain volumes.
+Run `npm run emergency:stop` to block new spending. A signed authorization may still settle. Inspect `npm run audit:log` locally. Cancel only an unsigned reservation through `npm run payments:cancel`.
+
+If signing may have started, use `npm run payments:reconcile`. The keyless inspector reads the chain and can update the local ledger. If the seller's transaction hash is missing or fails verification, the inspector looks up the original authorization nonce. It requires a confirmed receipt for the exact payment and a consumed nonce. Missing or ambiguous proof keeps the reservation locked. A verified payment without a validated delivery ends in `PAID_DELIVERY_FAILED`. Never resubmit after a timeout or failed delivery.
+
+Resume interactively with `npm run emergency:resume` only after resolving the cause. Stop services with `npm run sandbox:down` to retain volumes. To rehearse recovery offline, run `npm run test:recovery`. The tests use temporary databases, simulated chain responses and disposable identities.
 
 ## Security automation
 
