@@ -1,5 +1,13 @@
 # 402x Phase 1 handoff
 
+## Policy and network checks at 5604ca4
+
+Local `npm run verify` passed 549 tests in 36 files, including 26 new cases. Both compiled four-worker checks retained one reservation with zero signatures. The compiled signing guard returned `POLICY_UNSIGNED`. No production files changed.
+
+Focused Vitest replays compared `83e823f` with `5604ca4` using the original `eeb06aa` instrumented source. Both unmodified controls passed. The policy cases caught all six previous survivors across 64 mutations. DNS, header, response and stream tests caught 75 previous survivors and one previously uncovered mutation across 214 mutations. All 186 previous kills held. See local `artifacts/5604ca4ccfc64432ea4904f199afa71d22f5db74/network-replay/`. The original full run uses earlier tests.
+
+Ten network mutations remain for review. IDs 1785, 1786 and 1833 concern overlapping empty DNS result checks. IDs 1819–1822, 1825 and 1826 affect the extra IPv4 prefix check. The installed IP library already classifies all 256 addresses in `192.0.0.0/24` as reserved. ID 1983 substitutes another invalid MIME fallback. Keep the guards intact.
+
 ## Release and submission checks at 8c43af7
 
 `npm run verify` passed 523 tests in 36 files with 97.02% branch coverage. Both compiled four-worker checks held one reservation with zero signatures. The policy guard returned `POLICY_UNSIGNED` and the offline request still matches the input files.
@@ -36,7 +44,7 @@ Separate offline comparisons used the same application source and the `b14a4a9` 
 - **Expiry proof** went from 26 survivors to zero across 76 mutations. Run the expiry suite against `settlement.ts` lines 252–282 and 378–387. The tests check both canonical calls, malformed nonce words, strict finality and the exact freshness, lag and signing-height limits.
 - **Receipt and RPC checks** used a separate Vitest replay of 191 instrumented settlement mutations against the receipt suite. Survivors fell from 49 to four. IDs 163 and 164 compile to the same Zod template pattern. IDs 272 and 299 remove optional access after a three-topic length check. Preserve these for review. No production changes or mutation exclusions were applied.
 
-These are local, scoped results. No hosted run covers these assertions.
+The mutation comparisons are local. Hosted CI later ran the tests at `83e823f`.
 
 ## Local evidence checkpoint
 
@@ -46,7 +54,7 @@ The [offline signing request](POLICY_SIGNING_REQUEST.md) is still pending. Never
 
 ## Guarded release and offline signing
 
-Resume from the local release branch. The last checked [hosted Phase 1 run](https://github.com/suiee8/402x/actions/runs/50592591422) passed at `c1a8ee1fa017a9a7b33731e8107d0e09c71cd448`. Main remained at `36880da5a38dc3187d38816abcbcac703159e6ad`. Local work is ahead of that run. No push, tag change or hosted verification of local changes occurred.
+Resume from the local release branch. [Phase 1 security](https://github.com/suiee8/402x/actions/runs/50659415734) and [static and supply chain review](https://github.com/suiee8/402x/actions/runs/50659415720) passed all five jobs at `83e823f7dfcdb599976e71ee667f0ec4a0be9e99`. Main remained at `36880da5a38dc3187d38816abcbcac703159e6ad`. Later local commits have no hosted results yet.
 
 The [implementation record](TEST_RESULTS.md#guarded-release-checkpoint) covers the six release states, the 71 targeted checks and the 22 process-kill points. Follow [operator recovery](RELEASE_RECOVERY.md) and [independent review](MAINNET_CHECKLIST.md). The buyer has no release command. Recheck the full SHA of each ignored evidence export. A previous Stryker job was started on an older snapshot. Keep its result separate from the current suite. A failed or interrupted capture cannot close a gate.
 
