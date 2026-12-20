@@ -11,6 +11,148 @@ import { dataset } from '../../apps/seller/src/resources.js';
 import { GuardError } from '../../packages/shared/index.js';
 
 const digest = 'b'.repeat(64);
+describe('settlement and failure accounting', () => {
+  const now = Date.parse('2026-10-02T00:00:10Z') / 1000;
+  function pending(current = { ...policy }) {
+    const db = new Ledger(':memory:', current, () => now);
+    const task = demoTask(now);
+    db.reserve(task, digest, 1000n, 5000n);
+    db.beginSigning(task, nonce, now + 60, 10n);
+    db.signed();
+    db.submitting(task, nonce);
+    db.pendingSettlement(tx);
+    return { db, task };
+  }
+
+  it('checks a recorded payment against the transaction, amount and UTC day of inclusion', () => {
+    const current = { ...policy };
+    const { db } = pending(current);
+    try {
+      const mined = now - 11;
+      expect(() => db.checkSettlement(tx, mined)).toThrow('ACCOUNTING_MISMATCH');
+      db.settled(tx, mined);
+      const audit = db.integrity();
+      expect(() => db.checkSettlement(tx, mined)).not.toThrow();
+      expect(() => db.checkSettlement(nonce, mined)).toThrow('ACCOUNTING_MISMATCH');
+      expect(() => db.checkSettlement(tx, mined + 1)).toThrow('ACCOUNTING_MISMATCH');
+      expect(db.status()).toMatchObject({ tx, remaining: '100000', unresolved: false });
+      current.price += 1n;
+      expect(() => db.checkSettlement(tx, mined)).toThrow('ACCOUNTING_MISMATCH');
+      expect(db.integrity()).toEqual(audit);
+    } finally {
+      db.close();
+    }
+  });
+
+  it('keeps a pending hold intact on invalid block times and records exactly one receipt', () => {
+    const { db } = pending();
+    try {
+      const before = db.integrity();
+      for (const time of [0, -1, now + 0.5, now + 31]) {
+        expect(() => db.settled(tx, time)).toThrow('INVALID_BLOCK_TIME');
+        expect(db.integrity()).toEqual(before);
+        expect(db.status()).toMatchObject({
+          state: 'SETTLEMENT_PENDING',
+          unresolved: true,
+          exposure: '1000',
+        });
+      }
+      db.settled(tx, now + 30);
+      const settled = db.integrity();
+      expect(() => db.settled(tx, now + 30)).toThrow('DUPLICATE_RECEIPT');
+      expect(() => db.settled(nonce, now)).toThrow('DUPLICATE_RECEIPT');
+      expect(db.integrity()).toEqual(settled);
+      expect(db.status()).toMatchObject({
+        state: 'SETTLED',
+        tx,
+        unresolved: false,
+        exposure: '1000',
+      });
+      expect(db.log().at(-1)).toMatchObject({ event: 'SETTLED', verified: true, transaction: tx });
+    } finally {
+      db.close();
+    }
+  });
+
+  it('audits an unrelated failure without cancelling another task’s unsigned reservation', () => {
+    const db = new Ledger(':memory:', policy, () => now);
+    const task = demoTask(now);
+    const other = demoTask(now);
+    try {
+      expect(() => db.checkSettlement(tx, now)).toThrow('ACCOUNTING_MISMATCH');
+      db.failure(other, 'TRANSPORT_FAILURE');
+      expect(db.state()).toBeNull();
+      db.reserve(task, digest, 1000n, 5000n);
+      db.failure(other, 'TRANSPORT_FAILURE');
+      expect(db.log().at(-1)).toMatchObject({ event: 'TRANSPORT_FAILURE', taskId: other.taskId });
+      expect(db.status()).toMatchObject({ state: 'RESERVED', exposure: '1000' });
+      db.failure(task, 'TRANSPORT_FAILURE');
+      expect(db.status()).toMatchObject({
+        state: 'FAILED_BEFORE_SIGNING',
+        exposure: '0',
+        remaining: '100000',
+      });
+    } finally {
+      db.close();
+    }
+  });
+
+  it.each([
+    ['TRANSPORT_FAILURE', 'SETTLEMENT_UNKNOWN'],
+    ['RPC_DISAGREEMENT', 'RECONCILIATION_REQUIRED'],
+  ] as const)('preserves the sent nonce on %s and enters review only once', (code, state) => {
+    const { db, task } = pending();
+    try {
+      db.failure(task, code);
+      expect(db.status()).toMatchObject({ state, unresolved: true, exposure: '1000' });
+      expect(db.authorization()).toStrictEqual({
+        nonce,
+        hint: tx,
+        expiry: now + 60,
+        startBlock: 10n,
+        sent: true,
+      });
+      expect(db.log().at(-1)).toMatchObject({ event: code, state, taskId: task.taskId });
+      db.needsReview();
+      expect(db.state()).toBe('RECONCILIATION_REQUIRED');
+      const audit = db.integrity();
+      db.needsReview();
+      expect(db.integrity()).toEqual(audit);
+      db.failure(task, 'RPC_DISAGREEMENT');
+      expect(db.status()).toMatchObject({
+        state: 'RECONCILIATION_REQUIRED',
+        unresolved: true,
+        exposure: '1000',
+      });
+    } finally {
+      db.close();
+    }
+  });
+
+  it.each(['empty response', 'transport error'])(
+    'retains the verified charge after delivery fails with %s',
+    (fault) => {
+      const { db, task } = pending();
+      try {
+        db.settled(tx, now);
+        if (fault === 'empty response') db.deliver(null);
+        else db.failure(task, 'TRANSPORT_FAILURE');
+        expect(db.status()).toMatchObject({
+          state: 'PAID_DELIVERY_FAILED',
+          tx,
+          unresolved: false,
+          exposure: '1000',
+        });
+        expect(db.cached()).toBeNull();
+        expect(() => db.start(demoTask(now))).toThrow('DUPLICATE_PURCHASE');
+        expect(() => db.checkSettlement(tx, now)).not.toThrow();
+      } finally {
+        db.close();
+      }
+    },
+  );
+});
+
 describe('last checks before recording an authorization', () => {
   const now = 1740000000;
   it('rejects a retired nonce in mixed case without consuming the linked attempt', () => {
@@ -172,6 +314,123 @@ describe('last checks before recording an authorization', () => {
   });
 });
 describe('operator controls', () => {
+  it('preserves the release head when an old task tries to claim another unpaid request', () => {
+    const now = 1700000000;
+    const db = new Ledger(':memory:', policy, () => now);
+    const task = demoTask(now);
+    try {
+      db.reserve(task, digest, 1000n, 5000n);
+      db.beginSigning(task, nonce, now + 60, 10n);
+      const claim = db.claimRelease(nonce, db.integrity().head);
+      const proof = { used: false, number: 11n, hash: tx, timestamp: BigInt(now + 181) };
+      db.releaseExpired(policy.purchaseId, nonce, digest, proof, claim, 'e'.repeat(64));
+      const released = db.integrity();
+      expect(() => db.claimUnpaidAttempt(task)).toThrow('ATTEMPT_RETIRED');
+      expect(db.integrity()).toEqual(released);
+      expect(db.start(demoTask(now))).toBeNull();
+      expect(db.state()).toBe('RELEASED_UNSETTLED');
+    } finally {
+      db.close();
+    }
+  });
+  it('does not start discovery on a cache miss or record unpaid reads after interruption', () => {
+    const now = 1700000000;
+    const db = new Ledger(':memory:', policy, () => now);
+    const task = demoTask(now);
+    try {
+      const initial = db.integrity();
+      expect(() => db.start(task, true)).toThrow('CACHE_UNAVAILABLE');
+      expect(() => db.start({ ...task, deadline: now })).toThrow('TASK_EXPIRED');
+      expect(db.integrity()).toEqual(initial);
+      db.start(task);
+      const started = db.integrity();
+      expect(() => db.claimUnpaidAttempt({ ...task, deadline: now })).toThrow('TASK_EXPIRED');
+      expect(db.integrity()).toEqual(started);
+      db.stop();
+      db.resume();
+      const resumed = db.integrity();
+      expect(() => db.claimUnpaidAttempt(task)).toThrow('TASK_INTERRUPTED');
+      expect(db.integrity()).toEqual(resumed);
+      expect(db.log()).not.toContainEqual(expect.objectContaining({ event: 'UNPAID_REQUEST' }));
+    } finally {
+      db.close();
+    }
+  });
+
+  it('requires the approved task, original ceiling, policy digest and testnet mode on continuation', () => {
+    const now = 1700000000;
+    const current = { ...policy, threshold: 0n };
+    const db = new Ledger(':memory:', current, () => now);
+    const task = demoTask(now);
+    try {
+      expect(() => db.approve(digest)).toThrow('INVALID_APPROVAL');
+      expect(db.reserve(task, digest, 1000n, 5000n)).toBe(false);
+      const grant = db.pending();
+      if (!grant) throw Error('Missing approval');
+      expect(() => db.start(task)).toThrow('APPROVAL_REQUIRED');
+      const original = current.digest;
+      current.digest = 'c'.repeat(64);
+      expect(() => db.approve(grant.binding)).toThrow('APPROVAL_MISMATCH');
+      expect(db.pending()?.authorized).toBe(false);
+      current.digest = original;
+      db.approve(grant.binding);
+      const approved = db.integrity();
+      expect(() => db.start(demoTask(now))).toThrow('APPROVAL_REQUIRED');
+      expect(() => db.start({ ...task, maxAtomic: '1001' })).toThrow('INTENT_CHANGED');
+      current.digest = 'c'.repeat(64);
+      expect(() => db.start(task)).toThrow('INTENT_CHANGED');
+      current.digest = original;
+      current.mode = 'dry-run';
+      expect(() => db.start(task)).toThrow('APPROVAL_MODE_MISMATCH');
+      current.mode = 'testnet';
+      expect(db.integrity()).toEqual(approved);
+      expect(db.start(task)).toBeNull();
+      expect(db.pending()).toEqual({ ...grant, authorized: true });
+    } finally {
+      db.close();
+    }
+  });
+
+  it('rejects approval at the exact deadline and records expiry on the next discovery', () => {
+    let now = 1700000000;
+    const db = new Ledger(':memory:', { ...policy, threshold: 0n }, () => now);
+    const task = demoTask(now);
+    try {
+      db.reserve(task, digest, 1000n, 5000n);
+      const grant = db.pending();
+      if (!grant) throw Error('Missing approval');
+      now = grant.expires;
+      const prior = db.integrity();
+      expect(db.pending()).toBeNull();
+      expect(() => db.approve(grant.binding)).toThrow('APPROVAL_EXPIRED');
+      expect(db.integrity()).toEqual(prior);
+      db.start(demoTask(now));
+      expect(db.state()).toBe('EXPIRED');
+      expect(db.log().slice(-2)).toMatchObject([
+        { event: 'EXPIRED', taskId: task.taskId },
+        { event: 'DISCOVERY' },
+      ]);
+    } finally {
+      db.close();
+    }
+  });
+
+  it.each(['cancel', 'failure'])('blocks parallel discovery until unsigned %s', (action) => {
+    const now = 1700000000;
+    const db = new Ledger(':memory:', policy, () => now);
+    const task = demoTask(now);
+    const next = demoTask(now);
+    try {
+      db.reserve(task, digest, 1000n, 5000n);
+      expect(() => db.start(next)).toThrow('DUPLICATE_PURCHASE');
+      if (action === 'cancel') db.cancel();
+      else db.failure(task, 'TRANSPORT_FAILURE');
+      expect(db.start(next)).toBeNull();
+      expect(db.log().at(-1)).toMatchObject({ event: 'DISCOVERY', taskId: next.taskId });
+    } finally {
+      db.close();
+    }
+  });
   it('shares the two unsigned attempts across approval and continuation', async () => {
     const ctx = fakeContext(config({ ...env, APPROVAL_ABOVE_ATOMIC: '0' }));
     const task = demoTask();
