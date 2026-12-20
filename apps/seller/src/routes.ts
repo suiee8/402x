@@ -1,4 +1,5 @@
 import express, { type ErrorRequestHandler } from 'express';
+import { rateLimit } from 'express-rate-limit';
 import { paymentMiddleware, x402ResourceServer } from '@x402/express';
 import { ExactEvmScheme } from '@x402/evm/exact/server';
 import { paymentIdentifierResourceServerExtension } from '@x402/extensions/payment-identifier';
@@ -48,14 +49,45 @@ export async function sellerApp(p: Policy, net: Transport, journal: SellerJourna
   app.set('trust proxy', false);
   app.enable('case sensitive routing');
   app.enable('strict routing');
-  const recent: number[] = [];
-  app.use(async (req, res, next) => {
+  app.use((_req, res, next) => {
     res.set({ 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' });
+    next();
+  });
+  // One Unix socket, one bounded sliding window across every route. No caller
+  // header can create a fresh bucket. Claim the slot before any asynchronous work.
+  const limit = 40;
+  const windowMs = 60_000;
+  const recent: number[] = [];
+  app.use(
+    rateLimit({
+      limit,
+      windowMs,
+      keyGenerator: () => 'seller',
+      legacyHeaders: false,
+      standardHeaders: false,
+      passOnStoreError: false,
+      message: { error: 'rate_limited' },
+      store: {
+        localKeys: true,
+        increment() {
+          const now = performance.now();
+          while (recent.length && Number(recent[0]) <= now - windowMs) recent.shift();
+          const totalHits = recent.length + 1;
+          if (totalHits <= limit) recent.push(now);
+          return { totalHits, resetTime: undefined };
+        },
+        decrement() {
+          recent.pop();
+        },
+        resetKey() {
+          recent.length = 0;
+        },
+      },
+    }),
+  );
+  app.use(async (req, res, next) => {
     try {
       const now = nowSec();
-      while (recent.length && Number(recent[0]) <= now - 60) recent.shift();
-      check(recent.length < 40, 'SELLER_RATE');
-      recent.push(now);
       const h = headersOf(req.rawHeaders);
       check(
         h.host === 'seller.test' && req.method === 'GET' && req.headers.accept === MIME,
