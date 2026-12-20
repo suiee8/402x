@@ -1,8 +1,12 @@
-import { describe, it, expect } from 'vitest';
+import { createHash } from 'node:crypto';
+import { describe, it, expect, vi } from 'vitest';
+import { x402HTTPClient } from '@x402/fetch';
+import { paymentIdentifierSchema } from '@x402/extensions/payment-identifier';
 import { zeroAddress } from 'viem';
 import {
   offer,
   challenge,
+  encode,
   plan,
   demoTask,
   fakeContext,
@@ -13,7 +17,11 @@ import {
   nonce,
 } from '../fixtures/data.js';
 import { purchase } from '../../apps/payment-service/src/service.js';
-import { validateChallenge, validatePayload } from '../../apps/payment-service/src/challenge.js';
+import {
+  checkPaidHeader,
+  validateChallenge,
+  validatePayload,
+} from '../../apps/payment-service/src/challenge.js';
 import {
   types,
   typed,
@@ -145,6 +153,97 @@ describe('malicious challenge matrix', () => {
   });
 });
 const now = 1700000000;
+describe('challenge and payment header binding', () => {
+  const id = createHash('sha256').update(`${policy.purchaseId}|${buyer.address}`).digest('hex');
+  const extensions = {
+    'payment-identifier': { info: { required: true, id }, schema: paymentIdentifierSchema },
+  };
+  const authorization = {
+    from: buyer.address,
+    to: seller,
+    value: '1000',
+    validAfter: '0',
+    validBefore: String(now + 60),
+    nonce,
+  };
+  // Only test wire validation here. No wallet or signature verification is involved.
+  const signature = '0x' + 'ab'.repeat(65);
+  const payment = (patch: Partial<typeof authorization> = {}) => ({
+    x402Version: 2,
+    resource: offer().resource,
+    accepted: first,
+    extensions,
+    payload: { authorization: { ...authorization, ...patch }, signature },
+  });
+  it('binds the original header digest and omits seller error text from the approved quote', () => {
+    const reply = challenge({ ...offer(), error: 'Payment required' });
+    const digest = createHash('sha256').update(reply.headers['payment-required']).digest('hex');
+    const quote = validateChallenge(reply, policy, now);
+    expect(quote).toStrictEqual({ required: offer(), digest, receivedAt: now, amount: 1000n });
+    expect(quote.required.resource?.description).toBe(
+      'Immutable demonstration weather report for Mumbai',
+    );
+    expect(quote.required.extensions).toStrictEqual({
+      'payment-identifier': { info: { required: true }, schema: paymentIdentifierSchema },
+    });
+  });
+  it.each([
+    [{ ...challenge(), status: 200 }, 'CHALLENGE_EXPECTED'],
+    [
+      { ...challenge(), headers: { ...challenge().headers, 'payment-response': 'fake' } },
+      'CHALLENGE_EXPECTED',
+    ],
+    [{ ...challenge(), headers: {} }, 'MISSING_CHALLENGE'],
+    [challenge({ ...offer(), extensions: {} }), 'UNSAFE_EXTENSION'],
+  ] as const)('reports the specific challenge rejection %#', (reply, code) => {
+    expect(() => validateChallenge(reply, policy, now)).toThrow(expect.objectContaining({ code }));
+  });
+  it('rejects a disagreement between the SDK and the strict header decoder', () => {
+    const sdk = vi
+      .spyOn(x402HTTPClient.prototype, 'getPaymentRequiredResponse')
+      .mockReturnValueOnce({ ...offer(), x402Version: 2, accepts: [] });
+    try {
+      expect(() => validateChallenge(challenge(), policy, now)).toThrow('DECODER_MISMATCH');
+    } finally {
+      sdk.mockRestore();
+    }
+  });
+  it.each([7, 60])('preserves the exact approved payload with %i seconds left', (seconds) => {
+    const full = payment({ validBefore: String(now + seconds) });
+    expect(checkPaidHeader(encode(full), policy, now)).toStrictEqual({
+      full,
+      auth: full.payload.authorization,
+      signature,
+    });
+  });
+  it.each([
+    ['wrong buyer', { from: seller }, 'AUTHORIZATION_MISMATCH'],
+    ['wrong recipient', { to: buyer.address }, 'AUTHORIZATION_MISMATCH'],
+    ['wrong value', { value: '1001' }, 'AUTHORIZATION_MISMATCH'],
+    ['six seconds left', { validBefore: String(now + 6) }, 'AUTHORIZATION_EXPIRED'],
+    ['61 seconds left', { validBefore: String(now + 61) }, 'AUTHORIZATION_EXPIRED'],
+    ['zero nonce', { nonce: `0x${'00'.repeat(32)}` }, 'INVALID_NONCE'],
+  ] as const)('rejects an authorization with %s', (_name, patch, code) => {
+    expect(() => checkPaidHeader(encode(payment(patch)), policy, now)).toThrow(
+      expect.objectContaining({ code }),
+    );
+  });
+  it.each([
+    [{ asset: buyer.address }, 'TOKEN_MISMATCH'],
+    [{ payTo: buyer.address }, 'RECIPIENT_MISMATCH'],
+    [{ amount: '1001' }, 'PRICE_MISMATCH'],
+  ] as const)('checks terms at both challenge and paid-header validation %#', (patch, code) => {
+    const accepted = { ...first, ...patch };
+    const reply = challenge({ ...offer(), accepts: [accepted] });
+    expect(() => validateChallenge(reply, policy, now)).toThrow(expect.objectContaining({ code }));
+    const raw = encode({ ...payment(), accepted });
+    expect(() => checkPaidHeader(raw, policy, now)).toThrow(expect.objectContaining({ code }));
+  });
+  it('rejects a well-formed payment identifier from another purchase', () => {
+    const other = { ...policy, purchaseId: 'c'.repeat(64) };
+    expect(() => checkPaidHeader(encode(payment()), other, now)).toThrow('IDENTIFIER_MISMATCH');
+  });
+});
 const sample = {
   primaryType: 'TransferWithAuthorization',
   domain: DOMAIN,

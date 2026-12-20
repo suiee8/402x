@@ -2,7 +2,8 @@ import { expect, it, vi } from 'vitest';
 import { purchase } from '../../apps/payment-service/src/service.js';
 import { fakeContext, plan } from '../fixtures/data.js';
 import { generateKeyPairSync, sign } from 'node:crypto';
-import { numberToHex } from 'viem';
+import { numberToHex, pad, toFunctionSelector } from 'viem';
+import { TOKEN } from '../../packages/config/index.js';
 import { Ledger } from '../../packages/ledger/index.js';
 import { release, releaseStatement } from '../../apps/payment-service/src/release.js';
 import { QuorumReader } from '../../apps/payment-service/src/settlement.js';
@@ -26,8 +27,12 @@ function held(state = 'SIGNING') {
   if (state === 'RECONCILIATION_REQUIRED') db.needsReview();
   return db;
 }
-function chain(fault = '', base = now) {
-  const block = { number: '0xb', hash: tx, timestamp: numberToHex(base + 181) };
+type Read = { route: string; method: string; params: unknown[] };
+function chain(fault = '', base = now, reads: Read[] = []) {
+  const finalizedTime = base + 181;
+  const block = { number: '0xb', hash: tx, timestamp: numberToHex(finalizedTime) };
+  const tipTime = finalizedTime + (fault === 'maxLag' ? 1800 : fault === 'overLag' ? 1801 : 19);
+  const clockSkew = { clock: 400, backwards: -400, maxLag: 30, stale: 31, ahead: -31 }[fault] ?? 0;
   return new QuorumReader(
     async (route, opts) => {
       const { method, id, params } = opts?.payload as {
@@ -35,21 +40,27 @@ function chain(fault = '', base = now) {
         id: number;
         params: unknown[];
       };
+      reads.push({ route, method, params });
       if (fault === 'down' && route === 'witness') throw Error('offline');
-      let result: unknown = numberToHex(84532);
-      if (method === 'eth_getBlockByNumber') {
+      let result: unknown;
+      if (method === 'eth_chainId')
+        result = numberToHex(fault === 'wrongChain' && route === 'witness' ? 8453 : 84532);
+      else if (method === 'eth_getBlockByNumber') {
         if (params[0] === 'latest')
-          result = { ...block, number: '0xc', hash: nonce, timestamp: numberToHex(base + 200) };
+          result = { ...block, number: '0xc', hash: nonce, timestamp: numberToHex(tipTime) };
         else {
           expect(params[0]).toBe('finalized');
           result = {
             ...block,
-            ...(fault === 'early' ? { timestamp: numberToHex(now + 180) } : {}),
+            ...(fault === 'sameHeight' ? { number: '0xc' } : {}),
+            ...(fault === 'sameTime' ? { timestamp: numberToHex(tipTime) } : {}),
+            ...(fault === 'zeroHash' ? { hash: numberToHex(0, { size: 32 }) } : {}),
+            ...(fault === 'early' ? { timestamp: numberToHex(base + 180) } : {}),
             ...(fault === 'unfinalized'
               ? { number: '0xc', timestamp: numberToHex(base + 200) }
               : {}),
             ...(fault === 'before' ? { timestamp: numberToHex(base + 59) } : {}),
-            ...(fault === 'lag' ? { timestamp: numberToHex(now - 2000) } : {}),
+            ...(fault === 'lag' ? { timestamp: numberToHex(base - 2000) } : {}),
             ...(fault === 'future' ? { number: '0xf' } : {}),
             ...(fault === 'lie' && route === 'witness' ? { hash: nonce } : {}),
           };
@@ -60,13 +71,60 @@ function chain(fault = '', base = now) {
           fault === 'used' || (fault === 'disagree' && route === 'witness') ? 1 : 0,
           { size: 32 },
         );
+        if (fault === 'shortWord') result = '0x00';
+        if (fault === 'notBoolean') result = numberToHex(2, { size: 32 });
       } else if (method === 'eth_getLogs') result = [];
+      else throw Error('UNEXPECTED_RPC_METHOD');
       return { status: 200, headers: {}, body: JSON.stringify({ id, jsonrpc: '2.0', result }) };
     },
     policy,
-    () => (fault === 'clock' ? base + 600 : fault === 'backwards' ? base - 200 : base + 200),
+    () => tipTime + clockSkew,
   );
 }
+it('reads the same canonical USDC nonce on both routes at the inclusive freshness limits', async () => {
+  const reads: Read[] = [];
+  const proof = await chain('maxLag', now, reads).expiryProof(nonce, now + 60, 11n);
+  expect(proof).toStrictEqual({ number: 11n, hash: tx, timestamp: BigInt(now + 181), used: false });
+  const selector = toFunctionSelector('authorizationState(address,bytes32)');
+  const data = selector + pad(policy.buyer).slice(2).toLowerCase() + nonce.slice(2);
+  for (const route of ['rpc', 'witness']) {
+    expect(reads.filter((read) => read.route === route)).toStrictEqual([
+      { route, method: 'eth_chainId', params: [] },
+      { route, method: 'eth_getBlockByNumber', params: ['latest', false] },
+      { route, method: 'eth_getBlockByNumber', params: ['finalized', false] },
+      {
+        route,
+        method: 'eth_call',
+        params: [
+          { to: TOKEN, data },
+          { blockHash: tx, requireCanonical: true },
+        ],
+      },
+    ]);
+  }
+});
+it.each([
+  ['wrongChain', 'WRONG_CHAIN'],
+  ['stale', 'STALE_CHAIN'],
+  ['ahead', 'STALE_CHAIN'],
+  ['sameHeight', 'FINALITY_LAG'],
+  ['sameTime', 'FINALITY_LAG'],
+  ['zeroHash', 'FINALITY_LAG'],
+  ['overLag', 'FINALITY_LAG'],
+  ['shortWord', 'INVALID_AUTHORIZATION_STATE'],
+  ['notBoolean', 'INVALID_AUTHORIZATION_STATE'],
+  ['lie', 'RPC_DISAGREEMENT'],
+  ['disagree', 'RPC_DISAGREEMENT'],
+  ['used', 'NONCE_USED'],
+  ['early', 'EXPIRY_NOT_FINAL'],
+] as const)('refuses release proof on %s with %s', async (fault, code) => {
+  await expect(chain(fault).expiryProof(nonce, now + 60, 11n)).rejects.toMatchObject({ code });
+});
+it('rejects an otherwise valid post-expiry observation below the signing height', async () => {
+  await expect(chain().expiryProof(nonce, now + 60, 12n)).rejects.toMatchObject({
+    code: 'EXPIRY_NOT_FINAL',
+  });
+});
 it.each([
   'SIGNING',
   'SIGNED',
@@ -111,6 +169,10 @@ it.each([
 });
 it.each([
   'down',
+  'wrongChain',
+  'zeroHash',
+  'shortWord',
+  'notBoolean',
   'before',
   'unfinalized',
   'early',
@@ -125,7 +187,8 @@ it.each([
   const db = held();
   try {
     await expect(release(db, chain(fault), permit(db), key)).rejects.toThrow();
-    expect(db.status().exposure).toBe('1000');
+    expect(db.status()).toMatchObject({ exposure: '1000', unresolved: true });
+    expect(db.log()).not.toContainEqual(expect.objectContaining({ event: 'RELEASED_UNSETTLED' }));
     expect(db.state()).toBe(fault === 'used' ? 'RECONCILIATION_REQUIRED' : 'SIGNING');
     await expect(release(db, chain(), permit(db), key)).rejects.toThrow('RELEASE_RATE_LIMIT');
   } finally {
