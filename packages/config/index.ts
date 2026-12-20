@@ -19,6 +19,7 @@ export const NETWORK = `eip155:${CHAIN}` as const;
 export const USDC_CONTRACT = '0x036CbD53842c5426634e7929541eC2318f3dCF7e' as const;
 export const TOKEN = USDC_CONTRACT;
 export const RPC = 'https://sepolia.base.org';
+export const WITNESS = 'https://base-sepolia-rpc.publicnode.com';
 export const FACILITATOR = 'https://x402.org/facilitator';
 export const EXPLORER = 'https://sepolia.basescan.org';
 // Count the inclusion block as confirmation one. Require a later canonical head.

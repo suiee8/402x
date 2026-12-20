@@ -53,12 +53,19 @@ for (const name of ['vault', 'unlock', 'ledger', 'seller-db', 'tls', 'trust', 'm
 }
 const mounts = {
   ops: ['ledger:/state'],
-  inspector: ['ledger:/state', 'rpc:/rpc:ro', 'trust:/trust:ro', 'seller:/seller:ro'],
+  inspector: [
+    'ledger:/state',
+    'rpc:/rpc:ro',
+    'witness:/witness:ro',
+    'trust:/trust:ro',
+    'seller:/seller:ro',
+  ],
   payment: [
     'ledger:/state',
     'vault:/vault:ro',
     'unlock:/unlock:ro',
     'rpc:/rpc:ro',
+    'witness:/witness:ro',
     'trust:/trust:ro',
     'seller:/seller:ro',
   ],
@@ -72,6 +79,7 @@ const mounts = {
     'facilitator:/facilitator:ro',
   ],
   'rpc-relay': ['rpc:/rpc'],
+  'witness-relay': ['witness:/witness'],
   'facilitator-relay': ['facilitator:/facilitator'],
 };
 assert.deepEqual(Object.keys(services).sort(), Object.keys(mounts).sort());

@@ -9,6 +9,7 @@ import { z } from 'zod';
 import { dispatch } from '../../apps/payment-service/src/main.js';
 import {
   BaseReader,
+  QuorumReader,
   DOMAIN_HASH,
   TRANSFER,
   USED,
@@ -225,15 +226,20 @@ it('checks pre-digest ledgers without rewriting history and refuses a changed ch
 const word = (n: number) => numberToHex(n, { size: 32 });
 const encoded = (s: string) => encodeAbiParameters([{ type: 'string' }], [s]);
 function rpcQueue(results: unknown[]): Transport {
+  const secondary = results.slice(-5);
   return async (where, options) => {
     if (where === 'health') return { status: 200, headers: {}, body: '{"ok":true}' };
     if (where === 'paid') return challenge();
-    expect(where).toBe('rpc');
+    expect(['rpc', 'witness']).toContain(where);
     const { id } = z.object({ id: z.number() }).parse(options?.payload);
     return {
       status: 200,
       headers: {},
-      body: JSON.stringify({ id, jsonrpc: '2.0', result: results.shift() }),
+      body: JSON.stringify({
+        id,
+        jsonrpc: '2.0',
+        result: (where === 'witness' ? secondary : results).shift(),
+      }),
     };
   };
 }
@@ -565,4 +571,28 @@ it('stops polling after ten missing receipts and bounds nonce discovery to the i
     method: 'eth_getLogs',
     params: [{ fromBlock: '0xa', toBlock: '0x3f2' }],
   });
+});
+
+it('requires two independent matching receipts and canonical blocks', async () => {
+  const given = (hash: string) =>
+    rpcQueue([
+      chain,
+      { ...receipt(nonce), blockHash: hash },
+      { ...block, number: '0xb', timestamp: numberToHex(nowSec()) },
+      { ...block, hash },
+      word(1),
+    ]);
+  for (const lie of [true, false]) {
+    const primary = given(block.hash),
+      witness = given(lie ? '0x' + 'd3'.repeat(32) : block.hash);
+    const routes = new Set<string>();
+    const dual = new QuorumReader((route, opts) => {
+      routes.add(route);
+      return (route === 'rpc' ? primary : witness)('rpc', opts);
+    }, policy);
+    const result = dual.confirm(tx, nonce, 0n);
+    if (lie) await expect(result).rejects.toThrow('RPC_DISAGREEMENT');
+    else await expect(result).resolves.toBe(Number(block.timestamp));
+    expect(routes).toEqual(new Set(['rpc', 'witness']));
+  }
 });

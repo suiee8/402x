@@ -3,7 +3,7 @@ import type { IncomingMessage } from 'node:http';
 import { existsSync, lstatSync, readFileSync, unlinkSync } from 'node:fs';
 import { isIP } from 'node:net';
 import ipaddr from 'ipaddr.js';
-import { FACILITATOR, RPC } from '../config/index.js';
+import { FACILITATOR, RPC, WITNESS } from '../config/index.js';
 import { check, GuardError, ENDPOINT, ORIGIN, utf8 } from '../shared/index.js';
 
 export const ROUTES = {
@@ -14,6 +14,7 @@ export const ROUTES = {
   verify: FACILITATOR + '/verify',
   settle: FACILITATOR + '/settle',
   rpc: RPC + '/',
+  witness: WITNESS + '/',
 } as const;
 export type Route = keyof typeof ROUTES;
 export type Reply = { status: number; headers: Record<string, string>; body: string };
@@ -147,7 +148,7 @@ export function transport(
   return async (where, options = {}) => {
     const u = destination(ROUTES[where], where);
     const local = u.origin === ORIGIN;
-    const post = where === 'rpc' || where === 'settle' || where === 'verify';
+    const post = where === 'rpc' || where === 'witness' || where === 'settle' || where === 'verify';
     check((options.payload !== undefined) === post, 'METHOD_DENIED');
     check(options.authorization === undefined || where === 'paid', 'PAYMENT_HEADER_DENIED');
     const body = post ? JSON.stringify(options.payload) : undefined;
@@ -157,9 +158,11 @@ export function transport(
     );
     const socketPath = local
       ? sellerSocket
-      : where === 'rpc'
-        ? '/rpc/upstream.sock'
-        : '/facilitator/upstream.sock';
+      : where === 'witness'
+        ? '/witness/upstream.sock'
+        : where === 'rpc'
+          ? '/rpc/upstream.sock'
+          : '/facilitator/upstream.sock';
     const headers: Record<string, string> = {
       Host: u.hostname,
       Accept: 'application/json',

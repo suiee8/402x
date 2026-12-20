@@ -244,6 +244,38 @@ export class BaseReader implements ChainReader {
     return !used;
   }
   async confirm(tx: Hex, nonce: Hex, start: bigint) {
+    return (await this.proof(tx, nonce, start)).timestamp;
+  }
+  async finalizedNonce(nonce: Hex) {
+    await this.chain();
+    const tip = await this.latest();
+    const finalized = block.parse(await this.rpc('eth_getBlockByNumber', 'finalized', false));
+    check(
+      finalized.number <= tip.number &&
+        finalized.timestamp <= tip.timestamp &&
+        tip.timestamp - finalized.timestamp <= 1800n &&
+        BigInt(finalized.hash) !== 0n,
+      'FINALITY_LAG',
+    );
+    const bytes = await this.rpc(
+      'eth_call',
+      {
+        to: TOKEN,
+        data: encodeFunctionData({
+          abi,
+          functionName: 'authorizationState',
+          args: [this.p.buyer, nonce],
+        }),
+      },
+      { blockHash: finalized.hash, requireCanonical: true },
+    );
+    check(
+      bytes === numberToHex(0, { size: 32 }) || bytes === numberToHex(1, { size: 32 }),
+      'INVALID_AUTHORIZATION_STATE',
+    );
+    return { ...finalized, used: bytes === numberToHex(1, { size: 32 }) };
+  }
+  async proof(tx: Hex, nonce: Hex, start: bigint) {
     // Bound the entire proof, including reconnects, canonical block and nonce
     // reads. Keep each confirmation's cancellation signal local to this call.
     const end = this.clock() + 40;
@@ -285,7 +317,7 @@ export class BaseReader implements ChainReader {
             'REORG',
           );
           check(!(await this.unused(nonce)), 'UNCONSUMED_NONCE');
-          return Number(mined.timestamp);
+          return { timestamp: Number(mined.timestamp), receipt: receipt.parse(raw) };
         }
       }
       if (n < 9) await sleep(1500, undefined, { signal });
@@ -309,5 +341,43 @@ export class BaseReader implements ChainReader {
         }),
       );
     return logs[0]?.transactionHash ?? null;
+  }
+}
+
+export class QuorumReader extends BaseReader {
+  private readonly witness: BaseReader;
+  constructor(net: Transport, p: Policy, clock: Clock = nowSec) {
+    super(net, p, clock);
+    this.witness = new BaseReader(
+      (route, options) => {
+        check(route === 'rpc', 'INVALID_ROUTE');
+        return net('witness', options);
+      },
+      p,
+      clock,
+    );
+  }
+  override async confirm(tx: Hex, nonce: Hex, start: bigint) {
+    const results = await Promise.allSettled([
+      this.proof(tx, nonce, start),
+      this.witness.proof(tx, nonce, start),
+    ]);
+    const [a, b] = results;
+    if (a.status === 'rejected' && b.status === 'rejected') throw a.reason;
+    check(
+      a.status === 'fulfilled' && b.status === 'fulfilled' && isDeepStrictEqual(a.value, b.value),
+      'RPC_DISAGREEMENT',
+    );
+    return a.value.timestamp;
+  }
+  async expiryProof(nonce: Hex, expiry: number, start: bigint) {
+    const [a, b] = await Promise.all([
+      this.finalizedNonce(nonce),
+      this.witness.finalizedNonce(nonce),
+    ]);
+    check(!a.used && !b.used, 'NONCE_USED');
+    check(isDeepStrictEqual(a, b), 'RPC_DISAGREEMENT');
+    check(a.number >= start && a.timestamp > BigInt(expiry) + 120n, 'EXPIRY_NOT_FINAL');
+    return a;
   }
 }

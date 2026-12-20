@@ -46,6 +46,18 @@ x-env: &public
   LOG_LEVEL: '${LOG_LEVEL:?missing public LOG_LEVEL}'
 
 services:
+  witness-relay:
+    <<: *image
+    stop_grace_period: 40s
+    command: [dist/infra/containers/relay.js, witness]
+    networks: [witness-only]
+    volumes: [witness:/witness]
+    healthcheck:
+      test:
+        ['CMD', '/nodejs/bin/node', '-e', "require('node:fs').statSync('/witness/upstream.sock')"]
+      interval: 20s
+      start_interval: 2s
+      timeout: 8s
   rpc-relay:
     <<: *image
     stop_grace_period: 40s
@@ -111,7 +123,7 @@ services:
     profiles: [cli]
     environment: *public
     network_mode: none
-    volumes: [ledger:/state, rpc:/rpc:ro, trust:/trust:ro, seller:/seller:ro]
+    volumes: [ledger:/state, rpc:/rpc:ro, witness:/witness:ro, trust:/trust:ro, seller:/seller:ro]
   payment:
     <<: *image
     profiles: [cli]
@@ -125,6 +137,7 @@ services:
         vault:/vault:ro,
         unlock:/unlock:ro,
         rpc:/rpc:ro,
+        witness:/witness:ro,
         trust:/trust:ro,
         seller:/seller:ro,
       ]
@@ -176,6 +189,7 @@ volumes:
     name: x402-phase1_tls
   seller:
   rpc:
+  witness:
   facilitator:
   seller-db:
     external: true
@@ -188,5 +202,6 @@ volumes:
     name: x402-phase1_models
 
 networks:
+  witness-only:
   rpc-only:
   facilitator-only:

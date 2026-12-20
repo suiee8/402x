@@ -8,7 +8,7 @@ const docker = (...args) =>
 assert(process.argv.length === 2 || (process.argv.length === 3 && process.argv[2] === '--alpine'));
 const image =
   process.argv[2] === '--alpine' ? 'x402-phase1-alpine:check' : 'x402-phase1-runtime:local';
-for (const role of ['rpc', 'facilitator']) {
+for (const role of ['rpc', 'witness', 'facilitator']) {
   const id = docker(
     'create',
     '--pull=never',

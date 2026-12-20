@@ -275,6 +275,7 @@ export async function runOperator(
         '--wait-timeout',
         '150',
         '-d',
+        'witness-relay',
         'rpc-relay',
         'facilitator-relay',
         'seller',

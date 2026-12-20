@@ -525,8 +525,9 @@ export class Ledger {
         if (s === 'RESERVED') {
           this.db.prepare('DELETE FROM reservations WHERE id=?').run(this.p.purchaseId);
           this.transition('FAILED_BEFORE_SIGNING');
-        } else if (allowedTransition(s, 'SETTLEMENT_UNKNOWN'))
-          this.transition('SETTLEMENT_UNKNOWN');
+        } else if (code === 'RPC_DISAGREEMENT' && allowedTransition(s, 'RECONCILIATION_REQUIRED'))
+          this.transition('RECONCILIATION_REQUIRED');
+        else if (allowedTransition(s, 'SETTLEMENT_UNKNOWN')) this.transition('SETTLEMENT_UNKNOWN');
         else if (s === 'SETTLED') this.transition('PAID_DELIVERY_FAILED');
       }
       append(this.db, this.p, this.time(), code, task.taskId);

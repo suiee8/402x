@@ -20,7 +20,7 @@ import {
   nowSec,
   hash32,
 } from '../../../packages/shared/index.js';
-import { BaseReader } from './settlement.js';
+import { QuorumReader } from './settlement.js';
 import { loadWallet } from './signer.js';
 import { inspectRepeat, reconcile } from './reconciliation.js';
 import { purchase } from './service.js';
@@ -76,7 +76,7 @@ export async function dispatch(
     return { outcome: 'CACHE_HIT', data, status: db.status() };
   }
   const net = connect(),
-    chain = new BaseReader(net, p);
+    chain = new QuorumReader(net, p);
   if (op === 'reconcile') return await reconcile(db, chain);
   if (op === 'inspect-repeat') return await inspectRepeat(db, chain);
   if (op === 'audit-payment') {
