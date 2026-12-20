@@ -16,6 +16,10 @@ git config core.hooksPath .githooks
 
 ## Existing installation
 
+**Original legacy wallet.** This candidate accepts only sealed records for signing. Keep this installation in dry-run mode for keyless inspection and the cached report. It predates the unlock volume. Never create an unlock volume by hand, convert the wallet, switch engines to generate another identity or run setup to fill missing state. If Compose requires an absent volume, stop and investigate the selected service and engine.
+
+**New encrypted installations.** In addition to the stores below, protect the separate `x402-phase1_unlock` volume. Only initial provisioning may create it. The signing service mounts the secret and encrypted buyer record read-only. Losing either prevents signing. The receiving archive also requires the unlock material. Keep backups separately protected. See [storage details](SECURITY.md#encrypted-storage-and-signing).
+
 The original machine uses desktop-linux. Check the vault, offline receiver, trust, TLS, ledger, seller-db and models volumes. If any are missing or the public identities differ, stop and find the original engine. Never use setup as recovery. After an update, build the runtime against the compiled source before running the operator controls.
 
 ```sh
@@ -43,6 +47,8 @@ To retain the stopped containers for inspection as well as their volumes, run `d
 3. Select qwen2.5:0.5b on constrained hosts or qwen2.5:1.5b with sufficient memory. Run `npm run model:pull`, then `npm run sandbox:up`. The latter starts the seller, relays and model. `npm run seller:start` starts only the seller and relays.
 4. Check isolation, doctor, status and audit. A fresh `npm run buyer:dry-run` should report DRY_RUN at 1000 atomic units. A separately authorized first purchase requires the checks in the [README](../README.md#one-authorized-live-test). A completed installation always follows the existing-installation path.
 5. If a lower threshold requires approval, inspect the purchase and expiry. In a dedicated testnet-mode operator shell, run `npm run payments:approve -- BINDING` with the exact returned binding. Review the payment terms and remaining budget, then type `APPROVE` only if they match. Redirection and generic answers are rejected. Continue the original request within its deadline. The single-use approval expires at the earlier of 90 seconds or the task deadline. Never repeat a payment after submission.
+
+The doctor checks the public profile, ledger health, chain and balance, seller health and challenge, then warms the pinned model. It deliberately has no wallet. Before any separately authorized signing, also confirm encrypted storage availability, wallet binding, no unresolved exposure, correct clock and sufficient test balance. These final checks remain enforced in the payment path. Doctor success alone is insufficient authorization.
 
 The status field `state` reports the last durable transition. The `approval` field reports whether a current grant or request is available. At expiry this field becomes null, even if the last stored state is `APPROVED` or `APPROVAL_PENDING`. The next permitted discovery records expiry. A new request above the threshold needs a new binding. For practice, run `npm test -- tests/integration/confirmation.test.ts` with disposable test state.
 

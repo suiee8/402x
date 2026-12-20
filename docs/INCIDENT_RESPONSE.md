@@ -1,5 +1,30 @@
 # Phase 1 incident response
 
+## Tabletop record · 2026-12-20
+
+`npm run test:drills` executed the payment service dispatcher against disposable SQLite state. This was an in-process exercise with simulated RPC. No operator stores, model or external services were used. All three tests passed.
+
+| Scenario                                 | Action and required observation                                                                                                                                   | Result                                                                                                             |
+| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Suspected key exposure after reservation | Stop through the dispatcher before signing. Verify the halt, unsigned cancellation, zero exposure and refusal of a new signing attempt.                           | PASS, zero signatures. Physical isolation and credential rotation require an operator.                             |
+| Missing response after submission        | Halt, inspect and attempt reconciliation without proof. Verify resume is denied and 1,000 atomic units remain exposed. Supply matching synthetic evidence once.   | PASS, one submission, no replay, still halted with charged `PAID_DELIVERY_FAILED` and no unresolved authorization. |
+| Operator view                            | Inspect a stopped database through the query-only role. Compare alert order, budget, policy digest and audit head, attempt a write and verify unchanged evidence. | PASS, write refused.                                                                                               |
+
+## Detached backup and restore
+
+For a trusted installation, `npm run dashboard` reports UTC exposure, remaining budget, the single registered purchase and state, approval, unresolved flag, halt, alerts, policy digest and audit head. `npm run ledger:integrity` runs database, foreign-key and audit checks. Keep a trusted independent record of event count and head. If the database fails validation or becomes read-only, isolate the writers externally and preserve the original store, WAL and sidecars together. A degraded ledger may be unable to persist a halt.
+
+Use only an authorized, consistent offline source in a private local directory outside Git, with matching public configuration, freshly built scripts and a filesystem supporting hard links. Do not mount a live volume for this rehearsal. Use new destination paths. The following are argument examples for detached files.
+
+```sh
+npm run ledger:backup -- /private/source.sqlite /private/snapshot.sqlite
+npm run ledger:restore -- /private/snapshot.sqlite /private/recovered.sqlite TRUSTED_AUDIT_HEAD
+```
+
+Use the independently retained head in place of the last argument. The [copy tool](../scripts/ledger-copy.ts) uses the [SQLite backup API](https://www.sqlite.org/backup.html), checks identity, integrity, accounting, audit and unresolved count and refuses to overwrite a destination. A restored copy must remain detached. Compare it with the latest independent head, original journal and chain evidence. A valid historical backup can still be stale. Replacing a live ledger needs a separate operator-approved recovery plan. Never reinitialize storage or treat a copy as clearance to sign.
+
+Docker rotates local diagnostic output at two files of 1 MiB each. The durable SQLite audit is separate and never pruned by log rotation. Preserve and verify it independently. [Recovery tests](../tests/recovery/copy.test.ts) cover outstanding exposure, overwrite refusal and disk-full behavior. [Cancellation limits](MAINNET_RESEARCH.md#signed-cancellation-feasibility) apply after signing.
+
 ## First actions for every incident
 
 1. The operator runs `npm run emergency:stop` and confirms `npm run emergency:status` shows a halt. Stop buyer automation. If storage or the host is suspect, isolate the machine and stop the sandbox. A halt cannot revoke an authorization already issued. An expired operator prompt alone gives no evidence about a previously signed payment.

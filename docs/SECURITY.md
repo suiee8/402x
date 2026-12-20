@@ -20,6 +20,14 @@ The only executable chain is Base Sepolia, 84532. The application validates the 
 
 To lower a limit, first check `npm run payments:status` for outstanding exposure and approvals. Edit the public values `MAX_REQUEST_ATOMIC`, `MAX_DAILY_ATOMIC` and `APPROVAL_ABOVE_ATOMIC` together so threshold ≤ request ≤ day. Run `npm run config:validate`. A request cap below 1,000 prevents a fresh purchase. Policy changes invalidate pending approval bindings. The registry and hard ceilings require a reviewed source change.
 
+## Encrypted storage and signing
+
+New provisioning writes a 77-byte versioned record per key. [The keystore](../packages/wallet/index.ts) uses [Node crypto](https://nodejs.org/api/crypto.html), a random 16-byte salt, scrypt (N 32768, r 8, p 3) and AES-256-GCM with a random 12-byte IV, 16-byte tag and authenticated purpose and test chain. See [OWASP KDF guidance](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html). A separate volume supplies 32 random bytes via an owner-only file. The signer checks sizes, file type, ownership, link count, permissions and the recovered public address. The receiver archive is offline. The legacy wallet has no automatic upgrade and its plaintext format is refused.
+
+The signer can access both the sealed record and unlock file. Protect both volumes and restrict Docker administration. Core limits and redacted errors reduce accidental leakage. JavaScript strings, process memory, OS crash reporting and privileged host capture remain risks. No absolute claim of erasure is possible. The [keystore tests](../tests/unit/keystore.test.ts) exercise temporary sealed files, role binding, tampering, diagnostic output and error objects. [Role probes](../scripts/isolated-roles.mjs) verify the core limits at runtime.
+
+Immediately before dispatch, the service checks the SDK's final encoded payment, including the exact accepted requirements, against a retained approval and the authorization actually signed. A changed quote, payer, nonce, deadline, signature or encoded header stops submission. If signing could already have happened, preserve exposure. Follow [the recovery guide](INCIDENT_RESPONSE.md).
+
 ## Storage and traffic
 
 The two unsigned requests to the protected endpoint are counted per task, including any retry and manual approval continuation. A SQLite transaction records each claim before sending. The limit survives a restart. Seller verification and settlement reject contradictory success and error fields, unexpected properties and unapproved facilitator extension data.

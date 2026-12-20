@@ -1,6 +1,12 @@
 # Phase 1 dependency review
 
-2026-12-19 • local verification
+## Local release recheck · 2026-12-20
+
+All 17 direct versions and SHA-512 integrity values matched registry metadata. [The lock check](../scripts/check-lock.mjs) verifies exact dependency declarations and 272 registry pins. Only the optional macOS fsevents 2.3.3 install hook is declared. Lifecycle scripts stay disabled. Clean Windows installation added 246 packages. npm audit and OSV found zero issues, npm verified 246 signatures and 92 attestations, and the local CycloneDX inventory has 271 components. The release added no npm dependencies. [Scanner pins and provenance scope](RELEASE_SECURITY.md) complement the table below.
+
+The [runtime Dockerfile](../infra/containers/Dockerfile), [CI Dockerfile](../infra/ci/Dockerfile), [Ollama service](../infra/compose.yaml) and [Semgrep runner](../scripts/semgrep.mjs) pin remote image references by digest. Semgrep OSS 1.189.0 ran three general rules and a separate planner and buyer rule. Locally built images use local tags. Container vulnerability evidence and unresolved vendor reviews are tracked in [test results](TEST_RESULTS.md).
+
+## Prior review · 2026-12-19
 
 The review after `ae1be8e` compared all 17 direct registry releases and their integrity hashes with the lockfile. All matched. The installed SDK declarations support optional payer and amount fields. The seller now rejects contradictory errors on success. The [development handoff](TESTNET_SETUP.md#local-development-fallback-for-a-new-installation) uses existing viem code and process input. [Docker secret handling](https://docs.docker.com/compose/how-tos/use-secrets/) and [Node child process options](https://nodejs.org/api/child_process.html) inform the separation between the initializer and ordinary runtime.
 
