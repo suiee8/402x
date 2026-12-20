@@ -1,5 +1,19 @@
 # 402x Phase 1 handoff
 
+## Focused mutation checks at 1754c8b
+
+`npm run verify` passed 474 tests across 36 files, including 59 new cases. Both compiled four-worker checks kept one reservation with zero signatures. The compiled policy guard returned `POLICY_UNSIGNED`. The offline request still matches both input files.
+
+The original 2,005-mutant run uses `eeb06aa` and its original tests. Check local `artifacts/eeb06aa38dd9ecf9828f6957251eca549e912cbe/progress.json` until the final summary arrives. Its totals cannot measure later test changes.
+
+Separate offline comparisons used the same application source and the `b14a4a9` test baseline. StrykerJS 10.2.0 used Vitest, one worker, per-test coverage, `related: false` and static mutations enabled. Local comparison evidence is in `artifacts/1754c8becc7a79f492eb34df2437a224f614845f/focused-mutations/`.
+
+- **Challenge and paid headers** went from 34 survivors to zero across 84 mutations. Use the challenge and interop suites. Select them with Vitest’s `include`. In this version Stryker’s `testFiles` filter activates import-time mutations too late. That run reported 17 survivors after the changes. The comparison uses the corrected run for lines 27–74 and counts overlapping mutations once.
+- **Expiry proof** went from 26 survivors to zero across 76 mutations. Run the expiry suite against `settlement.ts` lines 252–282 and 378–387. The tests check both canonical calls, malformed nonce words, strict finality and the exact freshness, lag and signing-height limits.
+- **Receipt and RPC checks** used a separate Vitest replay of 191 instrumented settlement mutations against the receipt suite. Survivors fell from 49 to four. IDs 163 and 164 compile to the same Zod template pattern. IDs 272 and 299 remove optional access after a three-topic length check. Preserve these for review. No production changes or mutation exclusions were applied.
+
+These are local, scoped results. No hosted run covers these assertions.
+
 ## Local evidence checkpoint
 
 See [offline evidence at eeb06aa](TEST_RESULTS.md#offline-evidence-at-eeb06aa) for the 414-test gate, clean rehearsal, image identities, scanner counts, activation blockers and timing failures. The [security case](SECURITY_CASE.md) separates exercised controls from claims needing independent review. Keep the [operator checklist](GITHUB_SETTINGS_CHECKLIST.md) manual. Reporting changes after this checkpoint distinguish omitted Dockle successes from findings and label repeat evidence by revision.
