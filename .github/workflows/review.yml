@@ -2,7 +2,7 @@ name: Static and supply chain review
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, codex/testnet-release]
   workflow_dispatch:
 permissions:
   contents: read
