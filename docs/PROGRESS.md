@@ -4,13 +4,15 @@
 
 The [compliance matrix](SPEC_COMPLIANCE.md) separates the previous acceptance criteria from the new A–G scope.
 
-- [ ] A — Recheck the specification, dependencies, tests and coverage.
-- [ ] B — Test payment boundaries, storage, fault recovery, interoperability and model behavior.
-- [ ] C — Extend offline supply-chain controls and repository safeguards.
-- [ ] D — BLOCKED for new live scenarios without separate approval and a suitable dedicated installation.
-- [ ] E — Verify operator diagnostics, alerts and incident drills.
-- [ ] F — Verify the read-only readiness report. Mainnet stays DISABLED.
-- [ ] G — Rehearse the local release and record evidence. No publication.
+- [x] A — Local audit, dependency pins, coverage and original crosswalk. E10 remains BLOCKED on vendor evidence.
+- [x] B — Final payload comparison, fresh sealed storage, deterministic properties, mutation, recovery, chaos, two local SDK directions, both model sizes and hostile seller. [Results](TEST_RESULTS.md).
+- [ ] B2 and B8 — BLOCKED for signed cancellation and an external test seller. [Delivery constraints](MAINNET_RESEARCH.md#signed-cancellation-feasibility) and [interoperability scope](INTEROP.md).
+- [x] C — Local scans, workflow files, role restrictions and documentation. [Control review](RELEASE_SECURITY.md).
+- [ ] C — BLOCKED for rootless engine changes, protected branches, independent advisory resolution and hosted checks including CodeQL. No publication or attestation authorization.
+- [ ] D — BLOCKED for new live scenarios without separate approval and a suitable dedicated installation. Two historical outcomes and eight unexecuted live cases are listed [individually](TEST_RESULTS.md#live-scenario-register).
+- [x] E — Dashboard and alert visibility, keyless doctor diagnostics and two in-process [incident drills](INCIDENT_RESPONSE.md).
+- [x] F — Read-only report, denial tests, mock-only adapter and [research](MAINNET_RESEARCH.md). All 16 production gates remain BLOCKED. Activation is DISABLED.
+- [x] G — Apache-2.0 files, diagrams, five ADRs, case study, [demo](DEMO.md), release notes and clean local rehearsal. Local tag only. No push, publication or production credentials.
 
 ## Original brief review
 

@@ -1,6 +1,16 @@
 # 402x Phase 1 handoff
 
-## Current checkpoint
+## Local candidate · 2026-12-20
+
+Branch `codex/testnet-release`, local tag `v0.1.0-testnet`. Use `git rev-parse "v0.1.0-testnet^{commit}"` to identify the release commit. No remote publication was authorized. Main remained at `36880da5a38dc3187d38816abcbcac703159e6ad`, verified against [run 50532886878](https://github.com/suiee8/402x/actions/runs/50532886878). Hosted success covers that baseline only. Local code and rehearsal checkpoint `c00618e` includes the offline demo, review workflows, Apache-2.0 and mock-only production assessment. Documentation records follow.
+
+[Compliance](SPEC_COMPLIANCE.md), [test results](TEST_RESULTS.md) and [progress](PROGRESS.md) distinguish the local candidate from the original Phase 1 record below. The Windows and clean Linux checks passed 365 tests each. The targeted mutation, recovery and model results are scoped in those records. The only historical transfer remains the 2026-12-19 weather purchase. The release work used no original wallet, ledger or seller journal. The original models were mounted read-only during evaluation.
+
+**Keep the original legacy installation keyless.** Never run setup to create a missing unlock volume or migrate a wallet. Fresh installations require a sealed wallet and separate protected volume. Do not authorize a test to recreate a prior payment. Preserve uncertain exposure and use the [incident response guide](INCIDENT_RESPONSE.md). The [mainnet report](MAINNET_RESEARCH.md#reading-the-gate-report) must exit nonzero. No mainnet route exists.
+
+Remaining work requires decisions outside local testing. See the [risk register](RESIDUAL_RISKS.md) for pending vendor evidence, independent review, rootless host controls, live scenarios, signed cancellation and external SDK tests. Preserve the zero-cost constraint. Do not change repository settings, run live scenarios, publish or push the candidate without explicit authorization.
+
+## Previous checkpoint
 
 ### Debian GCC 16 verification
 

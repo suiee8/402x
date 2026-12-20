@@ -64,12 +64,19 @@ Run npm commands on the host. The CLI invokes Docker Compose for the seller, rel
 
 The [Base network settings](https://docs.base.org/get-started/connect-to-base) and [Circle testnet contract registry](https://developers.circle.com/stablecoins/usdc-contract-addresses) identify the network and token. Ordinary facilitator settlement requires no buyer-sent gas transaction. If a separately verified testnet operation ever requires gas, use only a free Base Sepolia test ETH faucet listed in [Base's funding guide](https://docs.base.org/get-started/get-funds). Do not buy or bridge assets.
 
+### Offline command index
+
+`npm run verify` combines `npm run typecheck`, `npm run lint`, `npm run format:check`, `npm run build`, the compiled integrity exercises and `npm run test:coverage`. Use `npm run test` for the complete suite without coverage. For targeted diagnostics run `npm run test:unit`, `npm run test:integration`, `npm run test:adversarial`, `npm run test:concurrency` or `npm run test:recovery`. These exercises use disposable state.
+
+`npm run security:check` includes lock verification, `npm run security:audit`, `npm run security:osv` and `npm run security:secrets`. The first two scanners need public metadata. `npm run security:image` checks high and critical vulnerabilities in the current local build. Use [the release procedure](RELEASE_SECURITY.md) for all severities and full Git history.
+
 ### Where commands run
 
 | Host command                                                                           | Isolated operation                                                                                                                                                    |
 | -------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `npm run model:pull`                                                                   | Fetch and verify the configured manifest and layers. The downloader has no wallet.                                                                                    |
 | `docker compose --env-file .env -f infra/compose.yaml exec -T ollama /bin/ollama list` | List the models in the running local instance. The doctor also checks the selected model digest.                                                                      |
+| `npm run dashboard`, `npm run ledger:integrity`                                        | Read a consistent policy, budget, purchase, alert and audit snapshot or run the complete ledger checks.                                                               |
 | `npm run payments:status`, `npm run budget:status`, `npm run audit:verify`             | Read the ledger through the offline operator role.                                                                                                                    |
 | `npm run doctor`, `npm run payments:verify`                                            | Use the keyless inspector for chain reads. The doctor also checks the seller and model.                                                                               |
 | `npm run buyer:dry-run`                                                                | Use the planner and either the inspector for discovery or the offline role for a completed purchase.                                                                  |

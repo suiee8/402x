@@ -1,6 +1,66 @@
 # Phase 1 verification record
 
-2026-12-19 · Base Sepolia only · Mainnet DISABLED
+## Local testnet release candidate · 2026-12-20
+
+**Mainnet DISABLED. No fresh payment or wallet access.** The local branch starts at `36880da5a38dc3187d38816abcbcac703159e6ad`. Its [hosted run](https://github.com/suiee8/402x/actions/runs/50532886878) passed on Linux, Windows and macOS. The new candidate is unpublished. Its hosted checks, including CodeQL and provenance, are NOT RUN. The evidence below supersedes older counts for this checkout.
+
+### Offline suite
+
+Windows with Node 26.15.1, npm 11.21.3, TypeScript 6.0.3 and Vitest 5.1.2 passed `npm run verify`. This includes strict type checking, lint, format, build, disposable provisioning-input checks, two four-worker races and 365 tests in 29 files. Each worker exercise admitted one reservation with zero signatures. The targeted approval suite plus readiness passed 24 tests. The two purchase demo cases and three dashboard and drill tests passed independently. Counts overlap.
+
+| V8 coverage of apps and packages |   Covered | Percentage |
+| -------------------------------- | --------: | ---------: |
+| Lines                            |  999/1040 |     96.05% |
+| Statements                       | 1070/1117 |     95.79% |
+| Functions                        |   188/204 |     92.15% |
+| Branches                         |   594/607 |     97.85% |
+| Payment service branches         |   164/166 |     98.80% |
+| Seller branches                  |     47/47 |       100% |
+| Shared package branches          |   343/349 |     98.28% |
+| Ledger branches                  |   159/161 |     98.76% |
+
+The [mutation driver](../scripts/mutate.mjs) runs the original compiled module first, changes one selected comparison or guard in memory and counts only assertion failures as kills. Results were policy 12/12, transitions 6/6, ledger 8/8, challenge 10/10 and signer 8/8. **44/44 targeted mutations detected** with no accepted survivors. This is a selected set of guards. It does not measure every possible program mutation. Parser and state properties use deterministic seeds 402 and 84532.
+
+### Fault injection and recovery
+
+- Nine post-signing SDK substitution tests assert one synthetic signature, zero signed submissions and no settlement. A signed attempt keeps 1,000 atomic units exposed until proof.
+- `npm run test:chaos` exercises 18 hard kills at transition boundaries, including rollback of intermediate states, reopening real SQLite files and proof-gated recovery. The child process has no payment transport. The [network tests](../tests/integration/seller-failure.test.ts) cover actual middleware call counts, including SDK retries.
+- `npm run redteam:demo` uses a separate hostile seller, synthetic account and a networkless namespace. All 13 cases saw one unsigned request. Recipient swap, wrong network, wrong asset, hostile metadata, v1, unknown extension, redirect, oversized response, partial body and slow body stopped before signing. Changed price after submission, a repeated 402 and fabricated evidence each saw one signed request, no second submission and 1,000 units held. Audit integrity was checked for each case. The slow case uses a shortened test deadline. Interrupted bodies now terminate without retry.
+- [Detached backup tests](../tests/recovery/copy.test.ts) retained unresolved exposure and refused overwrites and wrong trusted heads. Recovery coverage includes disk full, tampering, audit-write failures and clock rollback. [Two incident drills](INCIDENT_RESPONSE.md) executed against the real dispatcher and disposable SQLite state.
+- [Interop](INTEROP.md) passed both local TLS SDK directions. The official fixture uses simulated settlement. The [injection run](INJECTION_EVAL.md) used two real local models with 108 distinct hostile prompts each, 216 controller denials, zero financial effects and one raw inference error.
+
+### Clean clone
+
+PASS at `c00618ea882ed02e31e79344d9554f19f2c344da`. A single-branch local clone with no personal configuration built the README test image. The networkless Linux suite passed 365 tests in 29 files with the Windows coverage figures and generated a 271-component SBOM. A separate disposable container repeated `npm ci --ignore-scripts` from the cached registry data with network disabled, built the project and ran the README dry run, mutation and chaos commands plus the verbose purchase and incident demo cases. The quote was 1,000 atomic units with zero charge and four events. The clone then ran the 13-case hostile seller demo. Git status stayed clean. These exercises used no host payment volumes. A separate disposable Compose check confirmed a keyless service could run with the signing service's external unlock volume absent.
+
+`npm run mainnet:readiness` reported DISABLED, lock PASS, all 16 items BLOCKED and exit 2. The report is informational only. The [evidence producer](../scripts/release-evidence.mjs) can support two controls for a matching clean revision. No human attestation was entered.
+
+### Supply chain and runtime
+
+[The dependency review](VERIFIED_DEPENDENCIES.md) has the full version table. All 17 direct pins and 272 registry integrity entries passed. npm audit and OSV reported zero vulnerabilities. npm verified 246 signatures and 92 attestations. The local CycloneDX inventory contains 271 components. Gitleaks found no matches in the scanned working tree and reachable history. This cannot prove absence of every possible secret.
+
+Local actionlint passed. Offline zizmor reported no findings with six suppressed checks. Hadolint reported two informational suggestions, DL3066 for the named CI user and DL3059 for separate Alpine build steps. Semgrep OSS ran three local rules on 53 source files and a fourth on six planner and buyer files with zero findings. The image hygiene probe passed for the runtime. Trivy 0.77.0 with database timestamp 2026-12-20 01:19 UTC reported zero vulnerabilities across all severities in the rebuilt Wolfi runtime and bootstrap. The [historical evidence](#runtime-alternatives-and-six-disputes) still requires nine shipping records and six independent dispute decisions. A clean inventory scan cannot establish patch lineage.
+
+`node scripts/isolation.mjs --config-only`, `npm run sandbox:roles` and `node scripts/check-relays.mjs` passed. Four disposable roles rejected direct outbound TCP, and two isolated relays exited on SIGTERM. Rootless daemon verification is BLOCKED. Docker reported seccomp and cgroup namespaces without rootless mode. The non-root application probes cover UID, dropped capabilities, no-new-privileges, read-only root, core limits and absence of a Docker socket. The original live stack was not started.
+
+### Live scenario register
+
+The historical run used the Base Sepolia profile and x402 v2 exact. See the [handoff](HANDOFF.md#live-test-completed-on-2026-12-19) for the original environment and proof. No new live authorization was given on 2026-12-20. The only on-chain work for this release was [read-only contract inspection](MAINNET_RESEARCH.md#signed-cancellation-feasibility). Cases 3–10 require a separate authorized plan, dedicated funded testnet installation and suitable fixtures. No signed test was conducted against the original wallet.
+
+| Case                       | Status          | Evidence or blocker                                                                                                                                                                      |
+| -------------------------- | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1 Happy path               | PASS historical | 2026-12-19, [0.001 test USDC](https://sepolia.basescan.org/tx/0xf1e57b21279c26e4f1cb07d8dbeb5ebfb43113ad7f4663b8539a7aa22efe44d9), Base Sepolia block 73782995. Predates this candidate. |
+| 2 Duplicate                | PASS historical | 2026-12-19, CACHE_HIT with the same receipt and zero additional charge. No second transaction.                                                                                           |
+| 3 Above-threshold approval | BLOCKED         | No live approval. The fixed 1,000-unit offer is below the default 5,000-unit threshold.                                                                                                  |
+| 4 Approval replay          | BLOCKED         | No live approval to replay. Offline rejection only.                                                                                                                                      |
+| 5 Mid-flight halt          | BLOCKED         | No authorized live disruption. Disposable drill only.                                                                                                                                    |
+| 6 Facilitator outage       | BLOCKED         | No approved live purchase or provider disruption. Local fixture only.                                                                                                                    |
+| 7 Restart while pending    | BLOCKED         | No live pending authorization. Hard-kill exercise used a synthetic receipt.                                                                                                              |
+| 8 Insufficient balance     | BLOCKED         | No authorized low-balance test identity.                                                                                                                                                 |
+| 9 Paid without delivery    | BLOCKED         | No authorized live loss-of-delivery test.                                                                                                                                                |
+| 10 Signed cancellation     | BLOCKED         | No eligible authorization or safe cancellation relay and gas path.                                                                                                                       |
+
+## Earlier verification · 2026-12-19
 
 ## Debian GCC 16 package and header verification
 
