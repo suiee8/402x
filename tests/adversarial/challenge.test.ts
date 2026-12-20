@@ -257,6 +257,150 @@ const sample = {
     validBefore: BigInt(now + 60),
   },
 };
+it('binds the typed domain, amount and strict lower expiry boundary before wallet access', () => {
+  const withMessage = (patch: Partial<typeof sample.message>) =>
+    typed({ ...sample, message: { ...sample.message, ...patch } }, policy, now);
+  expect(() => typed({ ...sample, domain: { ...DOMAIN, chainId: 8453 } }, policy, now)).toThrow(
+    'TYPED_DOMAIN_MISMATCH',
+  );
+  expect(() => withMessage({ value: 1001n })).toThrow('TYPED_MESSAGE_MISMATCH');
+  expect(() => withMessage({ validBefore: BigInt(now + 6) })).toThrow('INVALID_WINDOW_OR_NONCE');
+  expect(withMessage({ validBefore: BigInt(now + 7) }).message).toStrictEqual({
+    ...sample.message,
+    validBefore: BigInt(now + 7),
+  });
+});
+
+it('disables a dry-run signer even when the wallet address matches', () => {
+  const ctx = fakeContext(policy, () => now);
+  try {
+    expect(() =>
+      restrictedSigner(
+        { ...policy, mode: 'dry-run' },
+        demoTask(now),
+        ctx.ledger,
+        ctx.clock,
+        10n,
+        ctx.wallet(),
+        now,
+        async () => true,
+      ),
+    ).toThrow('WALLET_DISABLED');
+    expect(ctx.counts.sign).toBe(0);
+  } finally {
+    ctx.ledger.close();
+  }
+});
+
+it.each([0, 15])(
+  'records the exact authorization before a single wallet call at quote age %i',
+  async (age) => {
+    const ctx = fakeContext(policy, () => now);
+    const task = demoTask(now);
+    const wallet = ctx.wallet();
+    const unused = vi.fn(async () => true);
+    try {
+      ctx.ledger.reserve(task, 'a'.repeat(64), 1000n, 5000n);
+      const signer = restrictedSigner(
+        policy,
+        task,
+        ctx.ledger,
+        ctx.clock,
+        12n,
+        {
+          address: wallet.address,
+          async signTypedData(data) {
+            expect(data).toStrictEqual(sample);
+            expect(ctx.ledger.state()).toBe('SIGNING');
+            expect(ctx.ledger.authorization()).toStrictEqual({
+              nonce,
+              expiry: now + 60,
+              startBlock: 12n,
+              hint: null,
+              sent: false,
+            });
+            return wallet.signTypedData(data);
+          },
+        },
+        now - age,
+        unused,
+      );
+      const firstCall = signer.signTypedData(sample);
+      await expect(signer.signTypedData(sample)).rejects.toThrow('SIGNER_ALREADY_USED');
+      await expect(firstCall).resolves.toMatch(/^0x[0-9a-f]{130}$/i);
+      expect(unused.mock.calls).toEqual([[nonce]]);
+      expect(ctx.ledger.state()).toBe('SIGNED');
+      expect(ctx.counts).toMatchObject({ sign: 1, submit: 0 });
+    } finally {
+      ctx.ledger.close();
+    }
+  },
+);
+
+it.each([-1, 16])(
+  'rechecks quote age after nonce lookup when the clock moves by %i seconds',
+  async (shift) => {
+    let clock = now;
+    const ctx = fakeContext(policy, () => clock);
+    const task = demoTask(now);
+    try {
+      ctx.ledger.reserve(task, 'a'.repeat(64), 1000n, 5000n);
+      const prior = ctx.ledger.integrity();
+      const signer = restrictedSigner(
+        policy,
+        task,
+        ctx.ledger,
+        ctx.clock,
+        10n,
+        ctx.wallet(),
+        now,
+        async () => {
+          clock += shift;
+          return true;
+        },
+      );
+      await expect(signer.signTypedData(sample)).rejects.toThrow('STALE_QUOTE');
+      expect(ctx.ledger.integrity()).toEqual(prior);
+      expect(() => ctx.ledger.authorization()).toThrow('NO_AUTHORIZATION');
+      expect(ctx.counts.sign).toBe(0);
+    } finally {
+      ctx.ledger.close();
+    }
+  },
+);
+
+it('holds the reservation when the fixture wallet signs a different amount', async () => {
+  const ctx = fakeContext(policy, () => now);
+  const task = demoTask(now);
+  const wallet = ctx.wallet();
+  try {
+    ctx.ledger.reserve(task, 'a'.repeat(64), 1000n, 5000n);
+    const signer = restrictedSigner(
+      policy,
+      task,
+      ctx.ledger,
+      ctx.clock,
+      10n,
+      {
+        address: wallet.address,
+        signTypedData: (data) =>
+          wallet.signTypedData({ ...data, message: { ...data.message, value: 1001n } }),
+      },
+      now,
+      async () => true,
+    );
+    await expect(signer.signTypedData(sample)).rejects.toThrow('SIGNATURE_MISMATCH');
+    expect(ctx.ledger.status()).toMatchObject({
+      state: 'SIGNING',
+      unresolved: true,
+      exposure: '1000',
+    });
+    expect(ctx.ledger.authorization().sent).toBe(false);
+    expect(ctx.counts).toMatchObject({ sign: 1, submit: 0 });
+  } finally {
+    ctx.ledger.close();
+  }
+});
 it.each([
   { ...sample, primaryType: 'Permit' },
   { ...sample, types: {} },
