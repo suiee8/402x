@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { expect, it, vi } from 'vitest';
-import { numberToHex, encodeAbiParameters, pad } from 'viem';
+import { numberToHex, encodeAbiParameters, pad, toFunctionSelector } from 'viem';
 import { z } from 'zod';
 import { dispatch } from '../../apps/payment-service/src/main.js';
 import {
@@ -596,3 +596,163 @@ it('requires two independent matching receipts and canonical blocks', async () =
     expect(routes).toEqual(new Set(['rpc', 'witness']));
   }
 });
+
+const minedAt = Number(block.timestamp);
+it('reads a zero balance from the configured USDC contract at the freshness boundary', async () => {
+  const net = vi.fn(rpcQueue([...ready().slice(0, 6), word(0), block]));
+  const reader = new BaseReader(net, policy, () => minedAt + 30);
+  await expect(reader.preflight()).resolves.toStrictEqual({ balance: 0n, height: 10n });
+  const calls = net.mock.calls.map(([route, opts]) => ({ route, payload: opts?.payload }));
+  const query = (method: string, ...params: unknown[]) => ({ method, params });
+  const expected = [
+    query('eth_chainId'),
+    query('eth_getCode', TOKEN, 'latest'),
+    ...['decimals()', 'name()', 'version()', 'DOMAIN_SEPARATOR()', 'balanceOf(address)'].map(
+      (fn) => {
+        const arg = fn === 'balanceOf(address)' ? pad(policy.buyer).slice(2).toLowerCase() : '';
+        return query('eth_call', { to: TOKEN, data: toFunctionSelector(fn) + arg }, 'latest');
+      },
+    ),
+    query('eth_getBlockByNumber', 'latest', false),
+  ];
+  expect(calls).toStrictEqual(
+    expected.map((request, index) => ({
+      route: 'rpc',
+      payload: { jsonrpc: '2.0', id: index + 1, ...request },
+    })),
+  );
+});
+
+it.each([
+  [503, { result: chain }, { code: 'RPC_FAILURE' }],
+  [200, {}, { issues: [{ path: ['result'], code: 'invalid_type' }] }],
+] as const)(
+  'stops on an invalid RPC response with HTTP status %i',
+  async (status, fields, error) => {
+    const net = vi.fn<Transport>().mockResolvedValue({
+      status,
+      headers: {},
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, ...fields }),
+    });
+    await expect(new BaseReader(net, dry).preflight()).rejects.toMatchObject(error);
+    expect(net).toHaveBeenCalledOnce();
+  },
+);
+
+it('does not retry non-handshake failures or errors imitating a transport timeout', async () => {
+  for (const error of [
+    new GuardError('RPC_FAILURE'),
+    Object.assign(new Error('untrusted'), { code: 'CONNECT_TIMEOUT' }),
+  ]) {
+    const net = vi.fn<Transport>().mockRejectedValue(error);
+    await expect(new BaseReader(net, dry).preflight()).rejects.toBe(error);
+    expect(net).toHaveBeenCalledOnce();
+  }
+});
+
+it('stops before balance lookup on a mismatched USDC domain separator', async () => {
+  const net = vi.fn(rpcQueue([...ready().slice(0, 5), word(0)]));
+  await expect(new BaseReader(net, policy).preflight()).rejects.toThrow('CONTRACT_METADATA');
+  expect(net).toHaveBeenCalledTimes(6);
+});
+
+const laterHead = { ...block, number: '0xb', timestamp: numberToHex(minedAt + 2) };
+it('waits for a later head before querying the canonical block and used nonce', async () => {
+  const net = vi.fn(
+    rpcQueue([chain, receipt(nonce), block, receipt(nonce), laterHead, block, word(1)]),
+  );
+  const reader = new BaseReader(net, policy, () => minedAt + 2);
+  vi.mocked(sleep).mockClear();
+  await expect(reader.confirm(tx, nonce, 10n)).resolves.toBe(minedAt);
+  expect(sleep).toHaveBeenCalledOnce();
+  const calls = net.mock.calls.map(([, opts]) => opts?.payload);
+  expect(calls).toMatchObject([
+    { method: 'eth_chainId', params: [] },
+    { method: 'eth_getTransactionReceipt', params: [tx] },
+    { method: 'eth_getBlockByNumber', params: ['latest', false] },
+    { method: 'eth_getTransactionReceipt', params: [tx] },
+    { method: 'eth_getBlockByNumber', params: ['latest', false] },
+    { method: 'eth_getBlockByNumber', params: ['0xa', false] },
+    { method: 'eth_call', params: [{ to: TOKEN }, 'latest'] },
+  ]);
+});
+
+it.each([
+  ['receipt before signing', 11n, block, 1, 'STALE_RECEIPT', 2],
+  ['wrong canonical height', 10n, { ...block, number: '0x9' }, 1, 'REORG', 4],
+  ['future inclusion', 10n, { ...block, timestamp: numberToHex(minedAt + 3) }, 1, 'REORG', 4],
+  ['unused nonce', 10n, block, 0, 'UNCONSUMED_NONCE', 5],
+] as const)(
+  'stops confirmation at the first invalid observation on %s',
+  async (_name, start, mined, used, code, count) => {
+    const net = vi.fn(rpcQueue([chain, receipt(nonce), laterHead, mined, word(used)]));
+    const reader = new BaseReader(net, policy, () => minedAt + 2);
+    await expect(reader.confirm(tx, nonce, start)).rejects.toMatchObject({ code });
+    expect(net).toHaveBeenCalledTimes(count);
+  },
+);
+
+it('never starts an RPC at the deadline and gives timeout precedence over a late error', async () => {
+  const net = vi.fn<Transport>().mockRejectedValue(new GuardError('RPC_FAILURE'));
+  const expired = vi
+    .fn()
+    .mockReturnValueOnce(minedAt)
+    .mockReturnValue(minedAt + 40);
+  await expect(new BaseReader(net, policy, expired).confirm(tx, nonce, 10n)).rejects.toThrow(
+    'CONFIRMATION_TIMEOUT',
+  );
+  expect(net).not.toHaveBeenCalled();
+  let now = minedAt;
+  net.mockImplementationOnce(async () => {
+    now += 40;
+    throw new GuardError('RPC_FAILURE');
+  });
+  await expect(new BaseReader(net, policy, () => now).confirm(tx, nonce, 10n)).rejects.toThrow(
+    'CONFIRMATION_TIMEOUT',
+  );
+  expect(net).toHaveBeenCalledOnce();
+});
+
+it.each(['0xa', '0xb', '0x3f2'])('limits nonce lookup to the observed head %s', async (number) => {
+  const net = vi.fn(rpcQueue([chain, { ...block, number }, [{ transactionHash: tx }]]));
+  const reader = new BaseReader(net, policy, () => minedAt);
+  await expect(reader.find(nonce, 10n)).resolves.toBe(tx);
+  expect(net.mock.calls.at(-1)?.[1]?.payload).toMatchObject({
+    method: 'eth_getLogs',
+    params: [
+      {
+        address: TOKEN,
+        topics: [USED, pad(policy.buyer), nonce],
+        fromBlock: '0xa',
+        toBlock: number,
+      },
+    ],
+  });
+});
+
+it('never searches a chain behind the signing height', async () => {
+  const net = vi.fn(rpcQueue([chain, block, []]));
+  await expect(new BaseReader(net, policy, () => minedAt).find(nonce, 11n)).rejects.toThrow(
+    'STALE_CHAIN',
+  );
+  expect(net).toHaveBeenCalledTimes(2);
+});
+
+it.each(['rpc', 'witness', 'both'])(
+  'requires quorum when %s fails confirmation',
+  async (failed) => {
+    const good = rpcQueue([chain, receipt(nonce), laterHead, block, word(1)]);
+    const reader = new QuorumReader(
+      async (route, opts) => {
+        if (failed === 'both' || route === failed)
+          throw new GuardError(route === 'rpc' ? 'RPC_FAILURE' : 'CONNECT_TIMEOUT');
+        return good(route, opts);
+      },
+      policy,
+      () => minedAt + 2,
+    );
+    await expect(reader.confirm(tx, nonce, 10n)).rejects.toMatchObject({
+      code: failed === 'both' ? 'RPC_FAILURE' : 'RPC_DISAGREEMENT',
+    });
+  },
+);
