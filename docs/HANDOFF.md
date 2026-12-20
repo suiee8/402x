@@ -1,5 +1,13 @@
 # 402x Phase 1 handoff
 
+## Release and submission checks at 8c43af7
+
+`npm run verify` passed 523 tests in 36 files with 97.02% branch coverage. Both compiled four-worker checks held one reservation with zero signatures. The policy guard returned `POLICY_UNSIGNED` and the offline request still matches the input files.
+
+The expiry suite added 11 cases covering claim binding, rate limits, clock rollback, proof changes, exact audit evidence, atomic rollback, retries and submission cutoffs. A focused Vitest replay compared `02b1251` with `8c43af7` using 152 instrumented ledger mutations from the original `eeb06aa` job. Both unmodified controls passed. All 87 earlier kills held, 58 of 64 survivors were caught and the previously uncovered replay return value was tested. See local `artifacts/8c43af7a020d18cbe9636c173a47bdc4654dd8b1/release-replay/`.
+
+Six mutations remain for review. IDs 1460, 1494 and 1524 remove optional access on audit or count queries. ID 1481 drops a numeric check on the clock value. IDs 1568 and 1570 weaken checks on the reservation row. The fixtures reached these guards but did not distinguish the changes. Keep the guards intact and compare with the full run when available.
+
 ## Authorization checks at 9ff8fb9
 
 `npm run verify` passed 512 tests in 36 files, including 20 new cases. The approval regression group passed 35 tests. Both compiled four-worker exercises kept one reservation with zero signatures. The signer tests used disposable fixtures. The installed policy gate returned `POLICY_UNSIGNED`.
