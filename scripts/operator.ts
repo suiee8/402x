@@ -2,7 +2,7 @@
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { realpathSync, writeFileSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { join } from 'node:path';
 import { anchored, requestCheckpoint } from '../packages/audit/anchor.js';
 import { parseEnv } from 'node:util';
 import { createInterface } from 'node:readline/promises';
@@ -278,8 +278,7 @@ export async function runOperator(
     check(path, 'ANCHOR_MOUNT_REQUIRED');
     const dir = realpathSync(path);
     check(
-      (relative(process.cwd(), dir).startsWith('..') || statSync(dir).dev !== statSync('.').dev) &&
-        statSync(dir).isDirectory(),
+      statSync(dir).dev !== statSync('.').dev && statSync(dir).isDirectory(),
       'ANCHOR_MOUNT_REQUIRED',
     );
     if (op === 'verify') {

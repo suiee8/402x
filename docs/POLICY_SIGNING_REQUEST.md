@@ -13,7 +13,9 @@ Use Ed25519 directly on the following single ASCII line, encoded as UTF-8 withou
 ["x402-policy-v1",84532,"f907433ccaa0e1ce406330cbaeb782e0cf6605bb165a204bcc61683778c15c66","3bf7ee460384af0194f5669be7c49337ce50cd1ebd4ed26d4ed15aa1b1116666"]
 ```
 
-Return only a JSON object with exactly these fields in `artifacts/policy-public.json`. Use a PEM SubjectPublicKeyInfo Ed25519 public key with JSON-escaped line breaks. Encode the detached 64-byte signature as 128 lower-case hexadecimal characters.
+The message is 158 bytes. Its SHA-256 is `8d9da452c12dd0c54bc71857344ea8e9d836b4c4397fee9ad98e5e2468cbea45` for comparing the offline copy. Sign the message itself.
+
+Return only a JSON object with exactly these fields in `artifacts/policy-public.json`. Use a PEM SubjectPublicKeyInfo Ed25519 public key with JSON-escaped line breaks. Encode the detached 64-byte signature as 128 lower-case hexadecimal characters. Never include a private key, recovery material or wallet information.
 
 ```json
 {

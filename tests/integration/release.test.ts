@@ -48,6 +48,13 @@ it('binds the two detached inputs byte-for-byte and fails closed without an offl
     r = readFileSync('config/resources.testnet.json');
   const statement = policyStatement(p, r),
     sig = sign(null, Buffer.from(statement), privateKey).toString('hex');
+  const doc = readFileSync('docs/POLICY_SIGNING_REQUEST.md', 'utf8');
+  expect(doc.split('\n').filter((line) => line === statement)).toHaveLength(1);
+  expect(statement.startsWith('["x402-policy-v1",84532,')).toBe(true);
+  expect(() => detached(publicText, statement + '\n', sig)).toThrow('INVALID_ATTESTATION');
+  expect(() => detached('unexpected non-public input', statement, sig)).toThrow(
+    'PUBLIC_KEY_REQUIRED',
+  );
   detached(publicText, statement, sig);
   for (const changed of [
     policyStatement(Buffer.concat([p, Buffer.from(' ')]), r),
