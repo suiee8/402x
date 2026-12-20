@@ -11,8 +11,8 @@ const compose = [
   '--profile',
   'cli',
 ];
-function command(args) {
-  const r = spawnSync('docker', [...compose, ...args], {
+function command(args, prefix = compose) {
+  const r = spawnSync('docker', [...prefix, ...args], {
     ...(configOnly
       ? {
           env: {
@@ -32,6 +32,18 @@ function command(args) {
   return JSON.parse(r.stdout);
 }
 const { services, volumes } = command(['config', '--format', 'json']);
+function checkCatalogEnvironment(spec) {
+  for (const key of Object.keys(spec.environment ?? {})) {
+    assert(!/^(LANG|LANGUAGE|NLSPATH|LOCPATH|LC_.*)$/.test(key), 'Catalog environment override');
+  }
+}
+if (configOnly) {
+  const bootstrap = command(
+    ['config', '--format', 'json'],
+    ['compose', '--env-file', '.env.example', '-f', 'infra/bootstrap.yaml'],
+  );
+  for (const spec of Object.values(bootstrap.services)) checkCatalogEnvironment(spec);
+}
 for (const name of ['vault', 'unlock', 'ledger', 'seller-db', 'tls', 'trust', 'models']) {
   assert.equal(volumes[name].external, true);
   assert.equal(volumes[name].name, 'x402-phase1_' + name);
@@ -61,6 +73,7 @@ const mounts = {
 };
 assert.deepEqual(Object.keys(services).sort(), Object.keys(mounts).sort());
 for (const [name, spec] of Object.entries(services)) {
+  if (name !== 'ollama') checkCatalogEnvironment(spec);
   assert.equal(spec.user, '65532:65532');
   assert.equal(spec.read_only, true);
   assert(spec.pids_limit > 0 && spec.mem_limit > 0 && Number(spec.cpus) > 0);

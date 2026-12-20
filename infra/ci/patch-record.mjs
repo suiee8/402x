@@ -95,6 +95,9 @@ for (const [label, count, source, installed] of [
       // New package-level evidence must be reconciled with the upstream revision.
       assert.deepEqual(versions, [], id + ' changed in Wolfi records');
     }
+    if (id === 'CVE-2026-146837') {
+      result += ' · Image sets LANG=C, LC_ALL=C and NLSPATH=/dev/null. Mitigation only.';
+    }
     rows.push([id, label + ' ' + installed, result]);
   }
 }
@@ -159,7 +162,9 @@ console.log(
   '\n[Wolfi package records](https://packages.wolfi.dev/os/security.json). Contested entries are not patch confirmations.',
 );
 if (open || contested)
-  console.error('::warning::Historical runtime remediation is incomplete. See the job summary.');
+  console.error(
+    `::warning::Historical runtime remediation is incomplete. ${open} findings need package evidence and ${contested} disputes need independent review. See the job summary.`,
+  );
 
 console.log('## Debian testing comparison (amd64 only)');
 console.log(

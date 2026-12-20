@@ -1,5 +1,11 @@
 # 402x Phase 1 handoff
 
+## Runtime catalog mitigation
+
+The release branch sets `LANG=C`, `LC_ALL=C` and `NLSPATH=/dev/null` in the shared Node image to limit catalog lookup for [CVE-2026-146837](https://security-tracker.debian.org/tracker/CVE-2026-146837). The three disposable shipping images passed the inventory and environment probes. A changed `LANG` failed the image probe and both Compose configuration checks in disposable copies. These checks do not prevent an operator from overriding the environment outside the checked configurations.
+
+The [Wolfi index](https://packages.wolfi.dev/os/x86_64/APKINDEX.tar.gz) still offered GCC 16.2.0-r5 and glibc 2.44-r38 as the latest revisions of those packages. The [GCC](https://github.com/wolfi-dev/os/blob/main/gcc.yaml) and [glibc](https://github.com/wolfi-dev/os/blob/main/glibc-2.44.yaml) recipes retain the reviewed source revisions. Keep the warning and engineering item 10 open pending evidence for seven GCC and two glibc records and independent review of six disputes. No live services, payment stores or signing operations were used. The tag stays fixed and mainnet stays disabled.
+
 ## GitHub release branch · 2026-12-20
 
 The operator authorized the push of [codex/testnet-release](https://github.com/suiee8/402x/tree/codex/testnet-release) and [v0.1.0-testnet](https://github.com/suiee8/402x/tree/v0.1.0-testnet). The annotated tag stays at `535093de730bc11d62b495e6fa6cb484169af83e`. [Phase 1](https://github.com/suiee8/402x/actions/runs/50589833410) passed on that exact revision. The release branch includes subsequent CI and seller rate-limit changes. Read the [hosted results](TEST_RESULTS.md#hosted-release-checks) before comparing revisions. The tag predates the fixes. Do not move it.

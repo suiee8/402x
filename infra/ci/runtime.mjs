@@ -61,6 +61,13 @@ if (process.argv[2] === 'alpine') {
     }),
   );
 } else {
+  // The shipping roles must not select a catalog using an untrusted locale or path.
+  assert.equal(process.env.LANG, 'C');
+  assert.equal(process.env.LC_ALL, 'C');
+  assert.equal(process.env.NLSPATH, '/dev/null');
+  for (const key of ['LANGUAGE', 'LC_MESSAGES', 'LOCPATH']) {
+    assert.equal(process.env[key], undefined, key);
+  }
   assert.deepEqual(inventory, [
     'ca-certificates-bundle=20261118-r0',
     'glibc-2.44-locale-posix=2.44-r38',
