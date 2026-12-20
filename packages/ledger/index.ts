@@ -53,15 +53,25 @@ export class Ledger {
   private degraded: string | undefined;
   private readonly p: Policy;
   private readonly time: Clock;
-  constructor(file: string, policy: Policy, clock: Clock = nowSec, create = false) {
+  constructor(
+    file: string,
+    policy: Policy,
+    clock: Clock = nowSec,
+    create = false,
+    readOnly = false,
+  ) {
     this.p = policy;
     this.time = clock;
     const fresh = file === ':memory:' || !existsSync(file);
     check(!fresh || create || file === ':memory:', 'LEDGER_UNINITIALIZED');
-    this.db = new DatabaseSync(file, { allowExtension: false });
+    check(!readOnly || !fresh, 'LEDGER_UNINITIALIZED');
+    this.db = new DatabaseSync(file, { allowExtension: false, readOnly });
+    if (readOnly) this.degraded = 'LEDGER_READ_ONLY';
     try {
       this.db.exec(
-        'PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON; PRAGMA trusted_schema=OFF;',
+        readOnly
+          ? 'PRAGMA query_only=ON; PRAGMA trusted_schema=OFF; PRAGMA busy_timeout=5000;'
+          : 'PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON; PRAGMA trusted_schema=OFF;',
       );
       if (fresh) {
         this.transaction(() => {
@@ -182,6 +192,19 @@ export class Ledger {
       ORDER BY seq DESC LIMIT 100`,
       )
       .all();
+  }
+  dashboard() {
+    return this.transaction(
+      () => ({
+        ...this.status(),
+        policy: this.p.digest,
+        audit: this.integrity(),
+        alerts: this.alerts(),
+        budgetAtomic: this.p.day.toString(),
+        mainnet: false,
+      }),
+      'read',
+    );
   }
   status() {
     return this.transaction(() => this.statusSnapshot(), 'read');

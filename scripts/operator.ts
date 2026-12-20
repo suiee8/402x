@@ -53,7 +53,17 @@ const proof = z.object({
   settled: z.literal(1),
   confirmed: z.literal(true),
 });
-const ops = new Set(['status', 'verify', 'log', 'alerts', 'stop', 'resume', 'cancel', 'approve']);
+const ops = new Set([
+  'dashboard',
+  'status',
+  'verify',
+  'log',
+  'alerts',
+  'stop',
+  'resume',
+  'cancel',
+  'approve',
+]);
 export function publicFields(content: string) {
   const parsed = parseEnv(content);
   const seen = new Set<string>();
@@ -281,8 +291,15 @@ export async function runOperator(
     return;
   }
   if (op === 'doctor') {
-    output(control('doctor'));
-    output(warm());
+    try {
+      output(control('doctor'));
+      output(warm());
+    } catch (e) {
+      console.error(
+        'Doctor failed. Verify the original Docker engine and volumes, inspect payments:status and audit:verify, then check relay health and the pinned local model. Never rerun setup as recovery.',
+      );
+      throw e;
+    }
     return;
   }
   if (op === 'audit-payment') {

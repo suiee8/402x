@@ -33,7 +33,7 @@ async function main() {
   process.umask(0o077);
   requireIsolation();
   const p = config(environment());
-  const db = new Ledger('/state/ledger.sqlite', p);
+  const db = new Ledger('/state/ledger.sqlite', p, nowSec, false, process.argv[2] === 'dashboard');
   try {
     return await dispatch(process.argv[2], db, p);
   } finally {
@@ -48,6 +48,7 @@ export async function dispatch(
   input: () => unknown = readInput,
   connect: () => Transport = transport,
 ) {
+  if (op === 'dashboard') return db.dashboard();
   if (op === 'status') return db.status();
   if (op === 'verify') return db.integrity();
   if (op === 'log') return db.log();
