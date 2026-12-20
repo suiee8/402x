@@ -9,6 +9,9 @@ permissions:
 jobs:
   codeql:
     if: github.event.repository.visibility == 'public'
+    permissions:
+      contents: read
+      security-events: read
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -27,7 +30,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          jq -se 'length > 0 and all(.[]; all(.runs[]; (.results | length) == 0))' "$RUNNER_TEMP"/analysis/*.sarif
+          reports=("$RUNNER_TEMP"/analysis/*.sarif)
+          # Report only identifiers and locations. Keep source snippets and data flows off the log.
+          jq -c '.runs[].results[] | {ruleId, location: (.locations[0].physicalLocation |
+            {file: .artifactLocation.uri, line: .region.startLine})}' "${reports[@]}"
+          jq -se 'length > 0 and all(.[];
+            (.runs | type == "array" and length > 0) and
+            all(.runs[]; .results == []))' "${reports[@]}"
   scan:
     runs-on: ubuntu-24.04
     timeout-minutes: 18

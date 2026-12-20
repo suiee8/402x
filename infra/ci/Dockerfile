@@ -31,7 +31,7 @@ ENV CI=true EXECUTION_MODE=dry-run ENABLE_MAINNET=false ENABLE_LIVE_TESTNET_TEST
     NPM_CONFIG_IGNORE_SCRIPTS=true NPM_CONFIG_CACHE=/tmp/npm
 WORKDIR /app
 RUN chown node:node /app
-USER node
+USER 1000:1000
 COPY --chown=node:node package.json package-lock.json .npmrc .node-version ./
 COPY --chown=node:node scripts/check-lock.mjs ./scripts/
 RUN --network=none test "$(node --version)" = "v$(cat .node-version)" && \
