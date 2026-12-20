@@ -134,6 +134,8 @@ async function collect(res: IncomingMessage, limit: number): Promise<Reply> {
     // A peer may append undeclared fields after the last chunk.
     check(res.rawTrailers.length === 0, 'RESPONSE_TRAILERS');
     return { status, headers, body };
+  } catch (error) {
+    throw error instanceof GuardError ? error : new GuardError('TRUNCATED_RESPONSE');
   } finally {
     res.destroy();
   }
@@ -171,6 +173,7 @@ export function transport(
     }
     if (options.authorization) headers['PAYMENT-SIGNATURE'] = options.authorization;
     return new Promise<Reply>((resolve, reject) => {
+      let beganResponse = false;
       const req = request(
         {
           socketPath,
@@ -187,6 +190,7 @@ export function transport(
           signal: options.signal ? AbortSignal.any([deadline, options.signal]) : deadline,
         },
         (res) => {
+          beganResponse = true;
           collect(res, local ? 65536 : 262144).then(resolve, reject);
         },
       );
@@ -194,7 +198,11 @@ export function transport(
       req.on('socket', (sock) => sock.once('secureConnect', () => clearTimeout(timer)));
       req.once('close', () => clearTimeout(timer));
       req.once('error', (err) =>
-        reject(err instanceof GuardError ? err : new GuardError('TRANSPORT_FAILURE')),
+        reject(
+          err instanceof GuardError
+            ? err
+            : new GuardError(beganResponse ? 'TRUNCATED_RESPONSE' : 'TRANSPORT_FAILURE'),
+        ),
       );
       req.end(body);
     });

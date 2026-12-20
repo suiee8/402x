@@ -136,7 +136,7 @@ it('bounds chunked data, compression and truncated JSON on real TLS connections'
   });
   try {
     await expect(server.send('health')).rejects.toThrow('UNSUPPORTED_ENCODING');
-    await expect(server.send('catalog')).rejects.toThrow();
+    await expect(server.send('catalog')).rejects.toThrow('TRUNCATED_RESPONSE');
     await expect(server.send('paid')).rejects.toThrow('BODY_TOO_LARGE');
   } finally {
     server.close();
