@@ -1,5 +1,11 @@
 # Phase 1 verification checklist
 
+## Guarded release review
+
+- [x] Exercise six eligible states, authenticated replay, operator isolation, chain timestamps and disagreement, linked retry and process crashes in disposable stores. See [recovery](RELEASE_RECOVERY.md).
+- [ ] Keep signing, release and anchor enrollment blocked pending separate authenticated public keys and offline approvals. Independent review remains open across [17 gates](MAINNET_CHECKLIST.md).
+- [ ] Complete all candidate evidence before a new local tag. Do not move the historical tag or push.
+
 ## Testnet release follow-up
 
 The [compliance matrix](SPEC_COMPLIANCE.md) separates the previous acceptance criteria from the new A–G scope.

@@ -4,6 +4,8 @@
 
 # 402x
 
+**Signing is blocked.** The [offline request](docs/POLICY_SIGNING_REQUEST.md) binds the policy and registry. The [operator guide](docs/RELEASE_RECOVERY.md) covers unresolved exposure and audit checkpoints. No release, anchor or signing key is enrolled.
+
 A local AI planner can suggest a Mumbai weather report. A deterministic buyer checks the task, validates the x402 v2 offer and accounts for every possible charge. The planner cannot approve, sign or submit a payment. The weather data is a fixed demonstration.
 
 ## Prepare a report for an external reviewer
@@ -19,6 +21,8 @@ npm run report:verify
 The second generation replaces the first and includes reviewed source excerpts. Both forms work offline. The reserved `--online` flag currently enables no lookups. Neither form starts payment services or uses a wallet. The Windows desktop-linux probe requires the pinned Node image already cached, existing stores and idle volumes. It uses read-only bind mounts, no network and an immutable SQLite connection. Do not start services during collection. Missing prerequisites or a failed probe leave ledger evidence uncollected. Never initialize stores for a report.
 
 Use `reports/` only for these outputs. The generator checks the schema, matches Markdown against JSON, checks canaries and runs Gitleaks before publication. A failed scan removes generated outputs. Reviewed prose, dependency data and code ranges are pinned in `scripts/report*.mjs`. After edits, inspect the changes for private data, update the reviewed blob IDs and line ranges, then rerun tests. Never bypass a failed check.
+
+Set `X402_REPORT_SKIP_STORES=1` to omit the local database probe. [Scanner captures](docs/RELEASE_RECOVERY.md#local-release-evidence) must match a clean checkout. Reports show counts only and keep missing evidence blocked.
 
 Review every generated file locally, including all numbered parts if present. Check the revision, open evidence gaps, public addresses, transaction links and whether disclosure of financial activity is appropriate. Re-run verification immediately before sending. Use an access-controlled channel with an agreed recipient. Send only `PROJECT_STATE_REPORT.md` (or its numbered parts), `project-state.json` and, if requested, `CODE_EXCERPTS.md`. Never send the checkout, logs, test artifacts, environment files, volumes or wallet material.
 

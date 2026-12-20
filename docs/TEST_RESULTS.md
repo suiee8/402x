@@ -1,5 +1,21 @@
 # Phase 1 verification record
 
+## Guarded release checkpoint
+
+**PASS offline** at implementation `12eaf232911127e1d939a38f2b3f0846acd59961`. Eight targeted files passed 71 cases. The 22 hard-kill points include before checking, after the proof, before commit and after commit. Reopened stores retain exposure until commit and show a single release afterward. The simulated buyer lost a signed response, released only after dual proof, made one linked attempt with a different nonce and returned its cached result without a third submission. The 30-second seeded decoder and URL/IP run passed. No counterexample was observed. The targeted fault harness detected 44/44. This is a separate measurement from full Stryker.
+
+**PASS for digest interpretation.** The raw policy hash starts with f907433c. The audited b4848fb8 prefix matched a local dry-run recomputation over the validated rules, selected resource and public environment, excluding the live-test opt-in. The execution mode changes that effective digest. The detached message binds both file digests. No policy drift was found in this comparison. The earlier two ledger Number conversions are now bigint comparisons. The third money heuristic hit is planner text displaying 0.001 test USDC. It does no arithmetic. The ESLint rule guards direct conversions of money-named identifiers and properties. Aliases still need review.
+
+**BLOCKED for E10.** The [eight open records](#gcc-and-glibc-findings) and [six disputes](#disputed-glibc-records) below apply to the shared first root filesystem layer of the Wolfi runtime family. The prior comparison image and rebuilt runtime share layer diff ID `sha256:f5a4c77fe32e58a8842045b35e0aab59722d1105cc72b5c6dea9c113817810c1`. Runtime, bootstrap and downloader inherit that library stage. GCC findings concern libstdc++ 16.2.0-r5 or the corresponding headers compiled into consumers. The image also carries libgcc and libatomic from that revision. glibc findings concern glibc-2.44 2.44-r38. See each row for reachability and the [source review](#upstream-review-of-17-outstanding-records) for available upstream fixes. No applicable shipping fix was verified for these open items. No suppression or new OpenVEX statement was issued. The Alpine comparison uses musl and a different GCC line. It cannot establish header provenance for the production binary.
+
+**NOT RUN for live checks or settlement.** Signing, key enrollment, migration and new payment scenarios are BLOCKED. No funded isolated identity or attested profile is available. No signed cancellation relay or external seller was enabled. The original receipt remains historical.
+
+### Dead code and repeat capture
+
+Knip 6.57.0 found 12 files outside its static import graph. The CI isolation and runtime probes, bootstrap and model containers, initializer, model evaluation, quickstart, red client and seller, repeat harness, ledger probe and release scanner are invoked by Docker, CI, child processes or the documented CLI. Gitleaks, OSV and Trivy are external executables. The report schema, safety check, scan and severity counter are used locally or by dynamic tests. The USDC contract alias names the pinned identity, the URL map and resource schema enforce validation, and the seller serve function is the process entrypoint. No dead payment branch was identified by this scan.
+
+The first repeat collector incorrectly read stdout. Vitest 5 wrote its JSON to a file. The captured first run showed 412 passed and zero failed despite the collector failure. The corrected harness uses a unique output file per invocation, validates completeness and records process status. Exclude the interrupted series from the repeat totals.
+
 ## Shipping binary review
 
 The 20 original records now comprise four patches, one version exclusion, one unaffected implementation, eight open findings and six disputes. This assessment covers the pinned Linux x86-64 Node images only. The [Wolfi index](https://packages.wolfi.dev/os/x86_64/APKINDEX.tar.gz) still ends at GCC 16.2.0-r5 and glibc 2.44-r38 for these package lines. The earlier counts below describe their respective checkpoints.

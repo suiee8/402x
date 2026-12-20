@@ -1,0 +1,28 @@
+# Reviewing an unsettled authorization
+
+**BLOCKED for this installation.** The original demonstration is complete. Leave it keyless. No operator, checkpoint or policy public key is enrolled. These procedures describe a future reviewed installation. Never initialize an existing store for recovery.
+
+## Decision
+
+An interrupted authorization can hold the global reservation indefinitely, including across UTC midnight. A buyer repeat obtains keyless evidence and returns `REVIEW_REQUIRED` before model startup or payment. It cannot update accounting. An unsigned reservation has a different cancellation procedure. A local timeout, missing receipt, expiry on the host or seller failure cannot release signed exposure.
+
+Only SIGNING, SIGNED, SUBMITTING, SETTLEMENT_PENDING, SETTLEMENT_UNKNOWN and RECONCILIATION_REQUIRED qualify. Use ordinary settlement reconciliation when the transaction is known. The dedicated release role has the ledger and two RPC sockets, no wallet, seller socket, facilitator or model. The halt flag may remain set throughout.
+
+1. Compare independent records and the full purchase ID. Stop on conflicting evidence. Obtain the message using `npm run payments:release-statement`. Decode the CLI JSON string once. The signed UTF-8 bytes are the compact JSON array containing `x402-release-v1`, 84532, purchase ID, nonce, expiry and pre-check audit head. Use a separately authenticated offline operator identity. Only its detached lowercase hex signature goes into the ignored file `artifacts/release-approval.sig`.
+2. Run `npm run payments:release-expired` interactively and type the full ID. A signature over stale evidence fails. A successful claim records RELEASE_CHECK before I/O. Only one authenticated check per ledger per 60 seconds is allowed. An interrupted or unsuccessful check needs fresh approval of the changed head. Keep time synchronized. A backward clock or stale head can deny progress.
+3. Each relay checks chain 84532, latest head freshness within 30 seconds, a strictly earlier finalized block no more than 1,800 seconds behind the tip, and a canonical block-hash-bound USDC authorizationState call for the buyer and nonce. Both providers must agree on height, hash, timestamp and the exact ABI boolean. A block earlier than the start height cannot release. The finalized timestamp must exceed validBefore + 120 seconds. The host clock cannot establish expiry.
+4. Errors, ambiguous finality and disagreement retain the hold. Agreement on a used nonce enters receipt reconciliation. Only verified matching settlement evidence can record spent funds. A used nonce alone is insufficient. There is no signed cancellation operation.
+5. The write rechecks the claimed audit head, state, nonce, expiry and reservation under a SQLite write lock. It retires the current rows and records RELEASED_UNSETTLED in that transaction. The audit retains the previous state, amount, submission flag, transaction hint, operator and approval fingerprints, approved head, nonce, expiry, start height and agreed evidence. Released exposure is unspent. The same authenticated request can return the terminal status without a second event or RPC. A crash before commit leaves exposure intact.
+6. A subsequent authorized purchase keeps the stable purchase identity. A new CREATED event links to the last release hash. The prior task and nonce are retired, and signing and submission must each occur once at most per attempt. Unpaid claims remain in the log. Never replace a task to bypass its two unpaid requests. Halt still blocks purchases until separately resumed.
+
+## Audit checkpoints
+
+Use a separately mounted device outside the checkout for `X402_ANCHOR_DIR`. With a reviewed checkpoint key, `npm run audit:anchor -- --request` returns the exact message and checkpoint containing the event count, hash, UTC timestamp and purchase identity. Retain only the checkpoint and detached hex signature in `incoming.json` as an object with fields `checkpoint` and `signature`. The domain is `x402-anchor-v1` on chain 84532. No wallet or transaction is involved.
+
+`npm run audit:anchor` verifies the signed prefix and writes a new hash-named file with exclusive creation and flush. Copy the latest verified checkpoint off host under independent custody. For recovery, retrieve that trusted copy as `trusted-checkpoint.json` on the mount and run `npm run audit:verify -- --anchor`. A missing prefix, divergent history or invalid signature blocks verification. A valid older checkpoint cannot detect rollback after its prefix. Protect the latest copy separately. A host administrator can replace local trust and storage.
+
+## Local release evidence
+
+Use the pinned toolchain, a clean checkout and a clean build. Run `npm run security:sbom`. Build the two disposable images using `infra/containers/Dockerfile` and `infra/ci/Alpine.Dockerfile` and tag them locally as `x402-evidence-runtime:<full HEAD>` and `x402-evidence-alternative:<full HEAD>`. Never retag the installed service. Run `node scripts/scan-release.mjs` with the reviewed Trivy database in the scanner-only cache volume. OSV queries advisory metadata for the public lockfile. Other scans use networkless containers. The ignored directory `artifacts/<full HEAD>/` contains per-tool JSON, image exports and a digest index. Inspect the actual image IDs and database date. Collection success alone cannot establish remediation.
+
+`node scripts/repeat-offline.mjs` records 20 full Vitest runs and 50 concurrency and recovery runs in an isolated clean checkout. Keep raw artifacts local. Read [test results](TEST_RESULTS.md) for measured scope and [residual risks](RESIDUAL_RISKS.md) before interpreting any report.

@@ -1,5 +1,13 @@
 # 402x Phase 1 handoff
 
+## Guarded release and offline signing
+
+Resume from the local release branch. The last checked [hosted Phase 1 run](https://github.com/suiee8/402x/actions/runs/50592591422) passed at `c1a8ee1fa017a9a7b33731e8107d0e09c71cd448`. Main remained at `36880da5a38dc3187d38816abcbcac703159e6ad`. Local work is ahead of that run. No push, tag change or hosted verification of local changes occurred.
+
+The [implementation record](TEST_RESULTS.md#guarded-release-checkpoint) covers the six release states, the 71 targeted checks and the 22 process-kill points. Follow [operator recovery](RELEASE_RECOVERY.md) and [independent review](MAINNET_CHECKLIST.md). The buyer has no release command. Recheck the full SHA of each ignored evidence export. A previous Stryker job was started on an older snapshot. Keep its result separate from the current suite. A failed or interrupted capture cannot close a gate.
+
+The [offline request](POLICY_SIGNING_REQUEST.md) is ready for independent review. The verification manifest has no enrolled keys. Signing, checkpoint enrollment, operator release on this machine and new live scenarios remain BLOCKED. The original legacy wallet and payment stores must remain intact. No new wallet, live authorization, submission, reconciliation or payment occurred. Mainnet stays DISABLED. Do not tag v0.1.1-testnet while evidence or approval gates remain open.
+
 ## Reviewer report
 
 See [report preparation](../README.md#prepare-a-report-for-an-external-reviewer). The offline gate passed 370 tests in 30 files and both compiled worker exercises. Report generation and verification passed with the code option. Disposable copies with a canary and a synthetic scanner credential were rejected and removed. Keep reports and test captures out of Git. No publication or external delivery is implied.

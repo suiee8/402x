@@ -11,7 +11,7 @@ vi.mock('node:fs', async (load) => {
     readFileSync: (path: string, encoding?: BufferEncoding) => {
       const replacement = inputs.get(path);
       if (replacement) return encoding ? replacement.toString(encoding) : replacement;
-      return fs.readFileSync(path, encoding);
+      return encoding ? fs.readFileSync(path, encoding) : fs.readFileSync(path);
     },
   };
 });

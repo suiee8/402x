@@ -15,6 +15,7 @@ import {
 } from './report-safe.mjs';
 import { reviewed, excerpts, settings, tests, missing, snapshot } from './report-sources.mjs';
 import { documents } from './report-docs.mjs';
+import { currentScans } from './report-scans.mjs';
 
 function inventory(add, files) {
   const langs = {},
@@ -119,8 +120,8 @@ function inventory(add, files) {
   add(
     12,
     'Dead code',
-    missing('no whole-program reachability analysis. Type checking covers unused locals only'),
-    'tsconfig.json',
+    'Knip review covers externally invoked entrypoints and module exports. Dynamic loading limits reachability analysis.',
+    'docs/TEST_RESULTS.md',
   );
 }
 
@@ -271,7 +272,7 @@ export function collect(withCode) {
     profile,
     JSON.parse(reviewed(registry, '2982b2a380783c16791d02b3bb2fb28aa7b835a3')),
   );
-  const compose = reviewed('infra/compose.yaml', '803da8794d6043a129300022b55338b4accd0e35');
+  const compose = reviewed('infra/compose.yaml', '807faff710d64ab960d27571ecd6782b8ea91c49');
   const model = reviewed('infra/containers/model.mjs', '739702cf89de71b198cff8d5525b302873b96c87');
   const pin = [...model.matchAll(/'([0-9a-f]{64})'/g)][cfg.model.endsWith('0.5b') ? 0 : 1][1];
   add(
@@ -333,12 +334,12 @@ export function collect(withCode) {
   );
   const endpoints = reviewed(
     'packages/config/index.ts',
-    'ffeb2ebc66361dfee036ac8e8340c6261f4eeb06',
+    '86e7b6c45b01212b473aba8ef7c14a6657d4dd91',
   );
   add(
     5,
     'Egress',
-    [...endpoints.matchAll(/export const (?:RPC|FACILITATOR) = '([^']+)'/g)]
+    [...endpoints.matchAll(/export const (?:RPC|WITNESS|FACILITATOR) = '([^']+)'/g)]
       .map((m) => m[1])
       .join(', ') +
       ' · RPC POST, facilitator supported GET, verify and settle POST. Seller via socket only.',
@@ -398,12 +399,7 @@ export function collect(withCode) {
       file,
     );
   }
-  add(
-    9,
-    'SBOM',
-    existsSync('artifacts/sbom.cdx.json') ? 'Present, freshness unverified' : 'Absent',
-    'artifacts/sbom.cdx.json',
-  );
+  currentScans(add, commit, dirty);
   for (const [target, args] of [
     ['History', ['git', '--log-opts=--all']],
     ['Working tree', ['dir', '.']],
@@ -425,9 +421,9 @@ export function collect(withCode) {
       'Gitleaks',
     );
   }
-  const db = snapshot(run);
+  const db = process.env.X402_REPORT_SKIP_STORES === '1' ? null : snapshot(run);
   const why = missing(
-    'offline probe unavailable, active writers, missing store or failed integrity check',
+    'store probe omitted, unavailable, active writers, missing store or failed integrity check',
   );
   const runtime = (k, v) => add(10, k, db ? v : why, 'scripts/report-ledger.mjs');
   runtime('SQLite integrity / foreign keys / audit chain', 'PASS · ' + db?.events + ' events');

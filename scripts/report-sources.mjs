@@ -19,7 +19,7 @@ export function reviewed(path, id) {
   return s;
 }
 const modules = [
-  ['Policy', 'packages/policy/index.ts', 'a1c90d15f301bad56ba765f746c5387dda6fe657', 4, 25],
+  ['Policy', 'packages/policy/index.ts', 'acb4b1aabfc8e88003392dd14d9c6f3f4b5707a3', 4, 25],
   [
     'Challenge',
     'apps/payment-service/src/challenge.ts',
@@ -34,19 +34,19 @@ const modules = [
     100,
     131,
   ],
-  ['State machine', 'packages/ledger/index.ts', 'acccb42d0ff88679ec9246fef5bb436d7605dba5', 22, 47],
-  ['Reservation', 'packages/ledger/index.ts', 'acccb42d0ff88679ec9246fef5bb436d7605dba5', 376, 441],
+  ['State machine', 'packages/ledger/index.ts', '5a98731ad26fb6572cf56184d2c4d3149d8058ac', 22, 58],
+  ['Reservation', 'packages/ledger/index.ts', '5a98731ad26fb6572cf56184d2c4d3149d8058ac', 409, 482],
   [
     'Network transport',
     'packages/network/index.ts',
-    '05ddedc4e17a01f10a1c5b36ff87ce97e814f3ab',
+    '9483829587469e382274d2efcbf1fa7025e35794',
     147,
     162,
   ],
   [
     'Settlement',
     'apps/payment-service/src/settlement.ts',
-    '607d0b56312fee430993c417d49666a687c6b917',
+    'b6093bab8bceec5d727ae6d7541383f834f98943',
     113,
     159,
   ],

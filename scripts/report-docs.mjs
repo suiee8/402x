@@ -20,7 +20,7 @@ export function documents(add, db, ready) {
     threat = 'docs/THREAT_MODEL.md',
     record = 'docs/TEST_RESULTS.md',
     gates = 'docs/MAINNET_CHECKLIST.md';
-  const results = reviewed(record, 'df7b0d61b9d2897367e259e807e0e21cbf26738c');
+  const results = reviewed(record, 'b222a41266c548d8091ca011eace5733b05b5579');
   const pointer = (needle) => {
     const i = results.split('\n').findIndex((s) => s.includes(needle));
     assert(i >= 0);
@@ -49,13 +49,13 @@ export function documents(add, db, ready) {
     'Source lines below',
   );
   for (const [path, id] of [
-    [spec, 'a6a858b1883548c4548112d4eccd889d939300a6'],
-    [threat, '4ff144921732e7e3f0d1967d35b3a6332cd36c12'],
+    [spec, '403722d049b3fefb8b1a2cb99b28614749dcd31b'],
+    [threat, '07ec7a62cad89a80a5987d01bb7708af68fea514'],
   ]) {
     for (const [line, ...cols] of rows(reviewed(path, id))) {
       if (['Requirement', 'Threat', 'Item'].includes(cols[0]) || cols[0].startsWith('---'))
         continue;
-      const result = path === threat ? 'UNPROVEN' : cols.at(-1);
+      const result = cols.at(-1);
       const status =
         ['FAIL', 'BLOCKED', 'DISABLED', 'NOT RUN', 'PASS'].find((s) => result.includes(s)) ??
         'UNPROVEN';
@@ -70,7 +70,12 @@ export function documents(add, db, ready) {
       );
     }
   }
-  add(8, 'Security case', missing('docs/SECURITY_CASE.md is absent'), 'git ls-tree');
+  add(
+    8,
+    'Security case',
+    'Local evidence only. Independent review BLOCKED.',
+    'docs/SECURITY_CASE.md',
+  );
   add(
     4,
     'Historical npm audit and OSV',
@@ -79,7 +84,7 @@ export function documents(add, db, ready) {
   );
   add(
     4,
-    'Current npm audit, OSV and outdated',
+    'Current npm audit and outdated',
     missing('no approved advisory database or registry lookups in offline collection'),
     'package-lock.json',
   );
@@ -103,8 +108,8 @@ export function documents(add, db, ready) {
   );
   add(
     9,
-    'Current CodeQL, Semgrep, Trivy, Hadolint, Dockle',
-    missing('no current local severity or triage exports. Hosted jobs not queried'),
+    'Current CodeQL',
+    'NOT RUN · no local CodeQL export. Hosted jobs cover published revisions only',
     '.github/workflows/review.yml',
   );
   const cases = rows(results.split('### Live scenario register')[1].split('\n## ')[0]).filter(
@@ -135,7 +140,7 @@ export function documents(add, db, ready) {
     'Duplicate references the same receipt. Blocked cases have no live transaction. No network recheck.',
     record,
   );
-  const checklist = reviewed(gates, '6884a40a78cc1308131316e91b9d5175fc0937d3');
+  const checklist = reviewed(gates, 'f6426e35c0f811672bbaed60b8f6f817ab568a00');
   const items = [...checklist.matchAll(/^- \[.\] (.+)$/gm)];
   assert.equal(ready.mainnet, 'DISABLED');
   assert.equal(ready.lock, 'PASS');
@@ -148,7 +153,7 @@ export function documents(add, db, ready) {
   }
   const risks = 'docs/RESIDUAL_RISKS.md';
   for (const [line, label, , detail] of rows(
-    reviewed(risks, '264c7501c7e0cf677da92129ac445cafe4462f82'),
+    reviewed(risks, 'ec8e8cfc4dcfc16f6d5281b302016fd695e3db6b'),
   ).slice(2))
     add(15, label, plain(detail), risks + '#L' + line);
   const reviews = [

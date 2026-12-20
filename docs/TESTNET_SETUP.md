@@ -38,7 +38,7 @@ npm run audit:alerts
 
 Verify each result before advancing. For the original purchase expect COMPLETED, the [recorded receipt](HANDOFF.md), zero pending exposure, one signature, one submission and one settlement. The cached example is Mumbai, 29 °C, 72% humidity, partly cloudy. A cache read appends an event. The daily budget resets at UTC midnight. To stop services while retaining named volumes run `npm run sandbox:down`.
 
-To retain the stopped containers for inspection as well as their volumes, run `docker compose --env-file .env -f infra/compose.yaml stop seller ollama rpc-relay facilitator-relay`. The relay shutdown allowance is 40 seconds. Inspect exit codes with `docker compose --env-file .env -f infra/compose.yaml ps -a`. An idle relay should exit with code 0. Investigate forced termination before assuming a payment completed.
+To retain the stopped containers for inspection as well as their volumes, run `docker compose --env-file .env -f infra/compose.yaml stop seller ollama rpc-relay witness-relay facilitator-relay`. The relay shutdown allowance is 40 seconds. Inspect exit codes with `docker compose --env-file .env -f infra/compose.yaml ps -a`. An idle relay should exit with code 0. Investigate forced termination before assuming a payment completed.
 
 ## Fresh, dedicated installation only
 
