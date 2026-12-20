@@ -71,3 +71,122 @@ it('enforces limits independently of the advertised length', async () => {
     'BODY_TOO_LARGE',
   );
 });
+
+it('accepts up to 32 DNS answers and checks the last answer before selecting an address', () => {
+  const answers = Array.from({ length: 32 }, (_, i) => '8.8.8.' + (i + 1));
+  expect(safeAddress(answers)).toBe('8.8.8.1');
+  expect(() => safeAddress([])).toThrow('DNS_NO_ANSWER');
+  expect(() => safeAddress([...answers, '1.1.1.1'])).toThrow('DNS_NO_ANSWER');
+  expect(() => safeAddress(answers.with(-1, '127.0.0.1'))).toThrow('DNS_DENIED');
+});
+
+it.each([
+  ['localhost', 'DNS_INVALID'],
+  ['2606:4700:4700::1111%en0', 'DNS_INVALID'],
+  ['4000::1', 'DNS_DENIED'],
+  ['192.0.0.9', 'DNS_DENIED'],
+] as const)('refuses the entire answer set when it contains %s', (address, code) => {
+  expect(() => safeAddress(['1.1.1.1', address])).toThrow(expect.objectContaining({ code }));
+});
+
+it.each([
+  [['Content-Type'], 'INVALID_HEADER'],
+  [['', 'value'], 'INVALID_HEADER'],
+  [['Payment-Signature', ' \t '], 'INVALID_HEADER'],
+  [['Trailer', 'Payment-Response'], 'RESPONSE_TRAILERS'],
+  [['Transfer-Encoding', 'gzip, chunked'], 'UNSUPPORTED_ENCODING'],
+  [['X-Payment-Response', 'legacy'], 'LEGACY_PROTOCOL'],
+  [['X-Payment-Required', 'legacy'], 'LEGACY_PROTOCOL'],
+  [['Host', 'a', 'HOST', 'b'], 'DUPLICATE_HEADER'],
+  [['Content-Type', 'application/json', 'content-type', 'text/plain'], 'DUPLICATE_HEADER'],
+] as const)('rejects malformed or ambiguous raw header pairs %#', (raw, code) => {
+  expect(() => headersOf([...raw])).toThrow(expect.objectContaining({ code }));
+});
+
+it('returns a header validation error when the name slot is missing', () => {
+  const raw: string[] = [];
+  raw[1] = 'orphaned value';
+  expect(() => headersOf(raw)).toThrow(expect.objectContaining({ code: 'INVALID_HEADER' }));
+});
+
+it('keeps only the recognized fields and preserves their values under normalized names', () => {
+  expect(
+    headersOf([
+      'Host',
+      'seller.test',
+      'Content-Type',
+      'application/json',
+      'Payment-Signature',
+      'abc',
+      'Transfer-Encoding',
+      'Chunked',
+      'X-Ignored',
+      '',
+      'X-Other',
+      'discard',
+    ]),
+  ).toEqual({
+    host: 'seller.test',
+    'content-type': 'application/json',
+    'payment-signature': 'abc',
+    'transfer-encoding': 'Chunked',
+  });
+});
+
+it('counts each header separately and includes name bytes and framing in the total', () => {
+  const exact = 'a'.repeat(16384);
+  expect(headersOf(['Payment-Required', exact])['payment-required']).toBe(exact);
+  expect(() => headersOf(['Payment-Required', exact + 'a'])).toThrow('HEADER_TOO_LARGE');
+  // Two one-byte names and four framing bytes per pair leave 32758 value bytes.
+  const second = 'b'.repeat(16374);
+  expect(headersOf(['a', exact, 'b', second])).toEqual({});
+  expect(() => headersOf(['a', exact, 'b', second + 'b'])).toThrow('HEADER_TOO_LARGE');
+  expect(() => headersOf(['a', exact, 'b', second.slice(1) + 'é'])).toThrow('HEADER_TOO_LARGE');
+});
+
+const jsonResponse = { 'content-type': 'application/json' };
+it('rejects the complete redirect range without blocking adjacent status codes', () => {
+  for (const status of [299, 400])
+    expect(() => validateResponse(status, jsonResponse, 12)).not.toThrow();
+  for (let status = 300; status < 400; status++)
+    expect(() => validateResponse(status, jsonResponse, 12)).toThrow('REDIRECT_DENIED');
+});
+
+it('accepts either payment response field alone and rejects contradictory evidence', () => {
+  const required = { 'payment-required': 'challenge' };
+  const paid = { 'payment-response': 'receipt' };
+  expect(() => validateResponse(402, { ...jsonResponse, ...required }, 12)).not.toThrow();
+  expect(() => validateResponse(200, { ...jsonResponse, ...paid }, 12)).not.toThrow();
+  expect(() => validateResponse(200, { ...jsonResponse, ...required, ...paid }, 12)).toThrow(
+    'CONFLICTING_HEADERS',
+  );
+  expect(() => validateResponse(200, { ...jsonResponse, 'payment-signature': 'echo' }, 12)).toThrow(
+    'CONFLICTING_HEADERS',
+  );
+});
+
+it('requires the entire MIME value to identify JSON with optional UTF-8', () => {
+  const check = (mime: string) => validateResponse(200, { 'content-type': mime }, 12);
+  for (const mime of ['APPLICATION/JSON;charset=UTF-8', 'application/json  ;  charset=utf-8'])
+    expect(() => check(mime)).not.toThrow();
+  for (const mime of ['xapplication/json', 'application/jsonp', 'application/json;charset=ascii'])
+    expect(() => check(mime)).toThrow('INVALID_MIME');
+});
+
+it('accepts the exact decimal body limit and rejects whitespace around the length', () => {
+  const check = (length: string) =>
+    validateResponse(200, { ...jsonResponse, 'content-length': length }, 12);
+  expect(() => check('12')).not.toThrow();
+  for (const length of [' 12', '12 ', '13']) expect(() => check(length)).toThrow('BODY_TOO_LARGE');
+});
+
+it('counts streamed bytes before decoding a UTF-8 character split across chunks', async () => {
+  const bytes = Buffer.from('a€');
+  const chunks = () => Readable.from([bytes.subarray(0, 2), bytes.subarray(2)]);
+  await expect(boundedBytes(chunks(), 4)).resolves.toBe('a€');
+  await expect(boundedBytes(chunks(), 3)).rejects.toThrow('BODY_TOO_LARGE');
+  await expect(boundedBytes(Readable.from(['text']), 4)).rejects.toThrow('INVALID_BODY');
+  await expect(boundedBytes(Readable.from([bytes.subarray(0, 2)]), 4)).rejects.toThrow(
+    'INVALID_UTF8',
+  );
+});

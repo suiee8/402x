@@ -18,6 +18,16 @@ import { buyer, demoTask, env, policy, encode } from '../fixtures/data.js';
 const now = 1700000000,
   task = { ...demoTask(now), maxAtomic: '10000' };
 describe('atomic units and policy', () => {
+  it('rejects an unregistered resource even when all spending limits allow the purchase', () => {
+    // @ts-expect-error Simulate a caller supplying an unregistered resource at runtime.
+    const unregistered: typeof task = { ...task, resourceId: 'other-resource' };
+    expect(() => evaluate(policy, unregistered, 0n, 1000n, 1000n, now)).toThrow('RESOURCE_DENIED');
+  });
+  it('checks the task amount syntax before comparing the numeric ceiling', () => {
+    expect(() => evaluate(policy, { ...task, maxAtomic: '01000' }, 0n, 1000n, 1000n, now)).toThrow(
+      'INVALID_TASK_AMOUNT',
+    );
+  });
   it.each([
     ['1000', 0n, false],
     ['5000', 0n, false],
@@ -31,6 +41,8 @@ describe('atomic units and policy', () => {
     [10001n, 0n, 10001n, 'REQUEST_CAP'],
     [1000n, 99001n, 1000n, 'DAILY_CAP'],
     [1000n, 0n, 999n, 'INSUFFICIENT_BALANCE'],
+    [1000n, 0n, 0n, 'INSUFFICIENT_BALANCE'],
+    [1000n, 0n, -1n, 'INVALID_AMOUNT'],
     [999n, 0n, 1000n, 'PRICE_MISMATCH'],
     [1001n, 0n, 1000n, 'PRICE_MISMATCH'],
     [0n, 0n, 0n, 'INVALID_AMOUNT'],
