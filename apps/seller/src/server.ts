@@ -1,4 +1,5 @@
 import { createServer } from 'node:https';
+import type { RequestListener } from 'node:http';
 import { chmodSync, readFileSync } from 'node:fs';
 import { reason, requireIsolation } from '../../../packages/shared/index.js';
 import { config, environment } from '../../../packages/config/index.js';
@@ -15,10 +16,18 @@ export async function serve() {
   const app = await sellerApp(p, transport(cert), journal);
   const path = '/seller/api.sock';
   clearSocket(path);
+  const server = sellerServer(cert, readFileSync('/tls/key.pem'), app);
+  server.listen(path, () => {
+    chmodSync(path, 0o600);
+    process.stdout.write('seller ready\n');
+  });
+  process.once('SIGTERM', () => server.close(() => journal.close()));
+}
+export function sellerServer(cert: Buffer, key: Buffer, app: RequestListener) {
   const server = createServer(
     {
       cert,
-      key: readFileSync('/tls/key.pem'),
+      key,
       minVersion: 'TLSv1.2',
       maxHeaderSize: 32768,
       headersTimeout: 5000,
@@ -29,13 +38,10 @@ export async function serve() {
   );
   server.maxConnections = 10;
   server.setTimeout(35000, (socket) => socket.destroy());
-  server.listen(path, () => {
-    chmodSync(path, 0o600);
-    process.stdout.write('seller ready\n');
-  });
-  process.once('SIGTERM', () => server.close(() => journal.close()));
+  return server;
 }
-serve().catch((e) => {
-  process.stderr.write(reason(e) + '\n');
-  process.exitCode = 1;
-});
+if (import.meta.main)
+  serve().catch((e) => {
+    process.stderr.write(reason(e) + '\n');
+    process.exitCode = 1;
+  });

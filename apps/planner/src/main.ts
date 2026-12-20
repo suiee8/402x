@@ -5,7 +5,7 @@ import { plan } from './planner.js';
 import { summarize } from './summarizer.js';
 import { infer, localModel, warmModel } from './ollama.js';
 
-async function main() {
+export async function main() {
   requireIsolation();
   return runPlanner(process.argv[2], () => readFileSync(0, 'utf8'));
 }

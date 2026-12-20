@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { createServer } from 'node:https';
+import { sellerServer } from '../../apps/seller/src/server.js';
 import { existsSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { once } from 'node:events';
@@ -48,8 +48,14 @@ export async function localTLS(handler: RequestListener) {
   const cert = b.stdout?.match(/-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/)?.[0];
   check(key && cert, 'LOCAL_TEST_CERT_REQUIRED');
   const path = (process.platform === 'win32' ? '\\\\.\\pipe\\' : '/tmp/') + 'x402-' + randomUUID();
-  const instance = createServer({ key, cert }, handler);
+  const instance = sellerServer(Buffer.from(cert), Buffer.from(key), handler);
   instance.listen(path);
   await once(instance, 'listening');
-  return { path, cert, send: transport(Buffer.from(cert), path), close: () => instance.close() };
+  return {
+    instance,
+    path,
+    cert,
+    send: transport(Buffer.from(cert), path),
+    close: () => instance.close(),
+  };
 }
