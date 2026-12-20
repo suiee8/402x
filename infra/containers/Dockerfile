@@ -13,6 +13,9 @@ RUN apk --root=/rootfs --keys-dir=/etc/apk/keys --repositories-file=/etc/apk/rep
 FROM scratch AS node-only
 # Limit catopen catalog lookup in every shipping role while GLIBC-SA-2026-0035 is open.
 ENV LANG=C LC_ALL=C NLSPATH=/dev/null
+# Avoid retaining unused pthread stacks and loading application-supplied native code.
+ENV GLIBC_TUNABLES=glibc.pthread.stack_cache_size=0 \
+    NODE_OPTIONS="--no-addons --no-experimental-ffi --disable-sigusr1"
 COPY --from=assemble /rootfs/ /
 COPY --from=deps /usr/local/bin/node /nodejs/bin/node
 COPY --from=deps /usr/local/LICENSE /nodejs/LICENSE

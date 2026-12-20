@@ -1,5 +1,11 @@
 # 402x Phase 1 handoff
 
+## Shipping binary follow-up
+
+The [15-record review](TEST_RESULTS.md#shipping-binary-review) resolves CVE-2026-95619 for the pinned x86-64 implementation only. Prioritize CVE-2026-125709 because Node imports the file-buffer function. Six GCC records, two glibc records and six independent dispute reviews remain open. Keep the warning, activation block and original annotated tag. Mainnet remains disabled.
+
+All 366 offline tests passed with 96% line coverage. The disposable images disable Node native addons, FFI, inspector startup by SIGUSR1 and the glibc pthread stack cache. The image probes and negative controls passed. No original state was mounted and no payment was made. Check both hosted workflows against the exact branch SHA.
+
 ## Runtime catalog mitigation
 
 The release branch sets `LANG=C`, `LC_ALL=C` and `NLSPATH=/dev/null` in the shared Node image to limit catalog lookup for [CVE-2026-146837](https://security-tracker.debian.org/tracker/CVE-2026-146837). The three disposable shipping images passed the inventory and environment probes. A changed `LANG` failed the image probe and both Compose configuration checks in disposable copies. These checks do not prevent an operator from overriding the environment outside the checked configurations.

@@ -6,6 +6,11 @@ import { join } from 'node:path';
 const read = (name) => JSON.parse(readFileSync(join(process.argv[2], name + '.json'), 'utf8'));
 const image = read('runtime');
 for (const role of ['bootstrap', 'downloader']) assert.deepEqual(read(role), image);
+// Only the reviewed x86-64 binaries qualify for the aligned-new determination.
+assert.deepEqual(image.binaries, {
+  node: '6ed25b3b5f44fc7cc4802bd4e71535b0a55a0b693f4d60c7f134b0ee06042a33',
+  libstdcpp: '00eee42c1b7be4529a56e3fada65ca0ca93f0ef29b076fe54051c51e36197c72',
+});
 const packages = read('wolfi').packages.map(({ pkg }) => pkg);
 const report = readFileSync('docs/TEST_RESULTS.md', 'utf8');
 const rows = [];
@@ -95,7 +100,10 @@ for (const [label, count, source, installed] of [
       // New package-level evidence must be reconciled with the upstream revision.
       assert.deepEqual(versions, [], id + ' changed in Wolfi records');
     }
-    if (id === 'CVE-2026-146837') {
+    if (id === 'CVE-2026-95619') {
+      assert.equal(label, 'GCC');
+      result = 'Unaffected implementation · aligned new uses posix_memalign on this build';
+    } else if (id === 'CVE-2026-146837') {
       result += ' · Image sets LANG=C, LC_ALL=C and NLSPATH=/dev/null. Mitigation only.';
     }
     rows.push([id, label + ' ' + installed, result]);
@@ -136,11 +144,14 @@ assert.equal(upstream.size, 0);
 const contested = rows.filter(([, , result]) => result.endsWith('dispute')).length;
 const patched = rows.filter(([, , result]) => /^\[?Patched in /.test(result)).length;
 const excluded = rows.filter(([, , result]) => result === 'Outside affected ranges').length;
-const open = rows.length - contested - patched - excluded;
-assert.deepEqual([patched, excluded, contested, open], [4, 1, 6, 9]);
+const unaffected = rows.filter(([, , result]) =>
+  result.startsWith('Unaffected implementation'),
+).length;
+const open = rows.length - contested - patched - excluded - unaffected;
+assert.deepEqual([patched, excluded, unaffected, contested, open], [4, 1, 1, 6, 8]);
 console.log('## Historical runtime review');
 console.log(
-  'Bootstrap, runtime and downloader match. 4 patched, 1 excluded, 6 disputed and 9 pending review. Financial activation remains blocked.\n',
+  'Bootstrap, runtime and downloader match. 4 patched, 1 outside affected versions, 1 unaffected implementation, 6 disputed and 8 pending review. Financial activation remains blocked.\n',
 );
 console.log(
   '| Original finding | Installed | Evidence | Alpine comparison only |\n| --- | --- | --- | --- |',

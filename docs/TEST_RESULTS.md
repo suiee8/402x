@@ -1,5 +1,41 @@
 # Phase 1 verification record
 
+## Shipping binary review
+
+The 20 original records now comprise four patches, one version exclusion, one unaffected implementation, eight open findings and six disputes. This assessment covers the pinned Linux x86-64 Node images only. The [Wolfi index](https://packages.wolfi.dev/os/x86_64/APKINDEX.tar.gz) still ends at GCC 16.2.0-r5 and glibc 2.44-r38 for these package lines. The earlier counts below describe their respective checkpoints.
+
+### GCC and glibc findings
+
+The [GCC maintainer](https://github.com/gcc-mirror/gcc/commit/d6f4bc858383e071b1a1e2b303f6622b614c37a1) identifies the POSIX allocation implementation as unaffected by **CVE-2026-95619**. The [installed source](https://github.com/gcc-mirror/gcc/blob/78d4ac73dd391005b895a6148cd9831e28e1208b/libstdc%2B%2B-v3/libsupc%2B%2B/new_opa.cc) selects that path when `_GLIBCXX_HAVE_POSIX_MEMALIGN` is set. The matching Wolfi development header defines it as 1. More importantly, the [binary check](../infra/ci/check-imports.sh) confirms a direct call to `posix_memalign` inside the aligned scalar operator in the shipped library. No backport credit is claimed. Each role must load the reviewed library and match the [Node and library hashes](../infra/ci/patch-record.mjs). A rebuild requires reassessment.
+
+| Open finding    | Evidence and remaining work                                                                                                                                                                                                  |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| CVE-2026-102010 | The fix changes the policy-based binary heap erase header. Verify the headers used to build the consuming binaries.                                                                                                          |
+| CVE-2026-114690 | The fix changes the parallel search header. Dynamic symbols cannot rule out compiled template code.                                                                                                                          |
+| CVE-2026-114691 | The boolean vector constructor fix is in a header. Obtain compiler input evidence or a reviewed rebuild.                                                                                                                     |
+| CVE-2026-115455 | Wide stream extraction into a bitset needs the corrected header at build time. The Debian comparison below cannot establish that for Node.                                                                                   |
+| CVE-2026-115456 | The library exports floating-point `std::from_chars`. Node has no direct dynamic import of that family. Transitive use and patch status remain open.                                                                         |
+| CVE-2026-125709 | Node directly imports the affected character file-buffer overflow function. Prioritize a vendor fix for this library and check compiled template copies. Import alone does not establish exposure to repeated failed writes. |
+| CVE-2018-20796  | No direct Node imports of `regcomp` or `regexec`. The [tracker](https://security-tracker.debian.org/tracker/CVE-2018-20796) still lacks an applicable fix. Indirect use remains unverified.                                  |
+| CVE-2026-146837 | No direct Node import of `catopen`. Keep the catalog restrictions and [upstream advisory](https://gitlab.com/gnutools/glibc/-/raw/master/advisories/GLIBC-SA-2026-0035) check.                                               |
+
+See the [GCC source comparisons](#upstream-review-of-17-outstanding-records) for the individual patches. The import review covers the executable's undefined dynamic symbols. It cannot rule out indirect calls, inlining or use inside other libraries.
+
+### Disputed glibc records
+
+All six require independent review. The following application checks complement the [registry and Wolfi decisions](#runtime-alternatives-and-six-disputes).
+
+| Record                                                                           | Assessment                                                                                                                                                                                                                                  |
+| -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [CVE-2010-4756](https://security-tracker.debian.org/tracker/CVE-2010-4756)       | Debian places pattern limits on the caller. Node has no direct `glob` or `glob64` import. No application glob input was identified.                                                                                                         |
+| [CVE-2019-9192](https://security-tracker.debian.org/tracker/CVE-2019-9192)       | Same import limits as the open regex record above. No dynamic regex construction found in the application packages.                                                                                                                         |
+| [CVE-2019-1010022](https://security-tracker.debian.org/tracker/CVE-2019-1010022) | Stack guard concerns depend on separate memory corruption. Disabling native addons and FFI limits extension loading. Built-in native code remains.                                                                                          |
+| [CVE-2019-1010023](https://security-tracker.debian.org/tracker/CVE-2019-1010023) | Read-only images, disabled native extensions and rejection of loader overrides reduce library replacement opportunities. The host and image supply chain remain trusted.                                                                    |
+| [CVE-2019-1010024](https://security-tracker.debian.org/tracker/CVE-2019-1010024) | The [glibc thread stack cache](https://sourceware.org/glibc/manual/latest/html_node/POSIX-Thread-Tunables.html) limit is zero. The loader reports the effective value. This does not guarantee address randomization or prevent heap reuse. |
+| [CVE-2019-1010025](https://security-tracker.debian.org/tracker/CVE-2019-1010025) | Thread heap address predictability remains a separate question. No heap protection credit follows from the stack setting.                                                                                                                   |
+
+Local disposable tests verified all three image profiles and rejected altered binary hashes, missing Node or glibc options and Compose overrides for `LD_PRELOAD`, `NODE_OPTIONS` and `GLIBC_TUNABLES`. No live services or payment stores were used.
+
 ## Hosted release checks
 
 2026-12-20 · Mainnet DISABLED. The operator authorized the existing annotated tag and release branch on GitHub. No live payment, original wallet or payment store was used. Main did not change. The build attestation workflow is a separate publishing action and was not run.
@@ -11,7 +47,7 @@
 | Branch `0e82290`                                                   | [Phase 1](https://github.com/suiee8/402x/actions/runs/50589976650), [second review](https://github.com/suiee8/402x/actions/runs/50589976638)                  | Phase 1 and scanner job PASS. CodeQL FAIL for `js/missing-rate-limiting`.           |
 | Branch `84b0a3b70ec9da8b90ed54a0d70e5b7e7c0a0dc0`                  | [Phase 1](https://github.com/suiee8/402x/actions/runs/50590397072), [static and supply chain review](https://github.com/suiee8/402x/actions/runs/50590397097) | PASS, all five jobs. 366 tests in 29 files, 96.00% line and 97.86% branch coverage. |
 
-The two push filters now include the release branch. The original tag remains fixed and predates those changes. [Phase 1](../.github/workflows/phase1.yml) includes native macOS and Windows runs, Gitleaks history, Linux tests on Debian, Alpine and forky, shipping image checks and vendor evidence. [Review](../.github/workflows/review.yml) checks CodeQL results locally and runs the scanner, restricted-role, image, hostile seller, mutation and crash checks. The Linux job still warns that historical runtime remediation is incomplete. This warning remains visible. The nine shipping records and six disputes still require separate evidence. Verify later documentation commits against their own GitHub Actions runs.
+The two push filters now include the release branch. The original tag remains fixed and predates those changes. [Phase 1](../.github/workflows/phase1.yml) includes native macOS and Windows runs, Gitleaks history, Linux tests on Debian, Alpine and forky, shipping image checks and vendor evidence. [Review](../.github/workflows/review.yml) checks CodeQL results locally and runs the scanner, restricted-role, image, hostile seller, mutation and crash checks. The Linux job still warns that historical runtime remediation is incomplete. This warning remains visible. At this checkpoint nine findings and six disputes remained. See the [shipping binary review](#shipping-binary-review) for updated counts. Verify later documentation commits against their own GitHub Actions runs.
 
 Hadolint exited with status 1 on DL3066 and DL3059. The CI image now uses numeric UID and GID 1000 and the Alpine comparison stage combines adjacent package installation steps. The [CodeQL rule](https://codeql.github.com/codeql-query-help/javascript/js-missing-rate-limiting/) flagged the seller's expensive handler. It already counted requests inline. A regression test reproduced HTTP 400 on the 41st request. [Dedicated middleware](../apps/seller/src/routes.ts) now enforces the existing shared 40-request rolling minute before admission, returning 429. The [test](../tests/integration/purchase.test.ts) also checks expiry and retained buyer exposure. No security query, financial ceiling, check or test was disabled. The [updated pins](VERIFIED_DEPENDENCIES.md) apply to the branch only.
 
@@ -125,7 +161,7 @@ The separate shell-free Alpine candidate passed the seven-package inventory, loa
 
 ## Upstream review of 17 outstanding records
 
-The current count across all 20 records is **four patched, one outside the affected range, six disputed and nine open**. The [earlier package review](#review-of-the-20-historical-findings) documents the original three determinations. The evidence below covers the remaining 17. Financial activation stays blocked.
+The count at this checkpoint was **four patched, one outside the affected range, six disputed and nine open**. The [earlier package review](#review-of-the-20-historical-findings) documents the original three determinations. The evidence below covers the remaining 17. Financial activation stays blocked.
 
 The [image check](../infra/ci/runtime.mjs) reads the upstream source revision from each of six installed SPDX records in the bootstrap, runtime and downloader images. The [host check](../infra/ci/upstream.mjs) compares these revisions with GNU release history using the [GitLab merge base API](https://docs.gitlab.com/api/repositories/#get-merge-base). A fix is in the source history when its commit is the common ancestor returned for the fix and the installed source. A different result leaves a possible downstream backport unverified.
 

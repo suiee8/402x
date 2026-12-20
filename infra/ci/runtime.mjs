@@ -1,6 +1,9 @@
 // Read the installed package database inside the actual read-only image.
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { createReadStream, existsSync, readFileSync, realpathSync } from 'node:fs';
+import { isBuiltin } from 'node:module';
 import { DatabaseSync } from 'node:sqlite';
 import { createSecureContext, rootCertificates } from 'node:tls';
 import { lookup } from 'node:dns/promises';
@@ -61,6 +64,28 @@ if (process.argv[2] === 'alpine') {
     }),
   );
 } else {
+  assert.equal(process.arch, 'x64');
+  assert.equal(process.env.NODE_OPTIONS, '--no-addons --no-experimental-ffi --disable-sigusr1');
+  assert.equal(isBuiltin('node:ffi'), false);
+  assert.throws(() => process.dlopen({ exports: {} }, '/absent.node'), {
+    code: 'ERR_DLOPEN_DISABLED',
+  });
+  assert(!Object.keys(process.env).some((key) => key.startsWith('LD_')));
+  assert.equal(process.env.GLIBC_TUNABLES, 'glibc.pthread.stack_cache_size=0');
+  const loader = '/lib64/ld-linux-x86-64.so.2';
+  const { sharedObjects } = process.report.getReport();
+  assert(sharedObjects.includes(loader));
+  const tunables = execFileSync(loader, ['--list-tunables'], { encoding: 'utf8' });
+  assert.match(tunables, /^glibc\.pthread\.stack_cache_size: 0x0 /m);
+  const library = '/usr/lib/libstdc++.so.6';
+  assert(sharedObjects.includes(library));
+  assert.equal(realpathSync(library), '/usr/lib/libstdc++.so.6.0.36');
+  async function digest(path) {
+    const hash = createHash('sha256');
+    for await (const chunk of createReadStream(path)) hash.update(chunk);
+    return hash.digest('hex');
+  }
+  const binaries = { node: await digest(process.execPath), libstdcpp: await digest(library) };
   // The shipping roles must not select a catalog using an untrusted locale or path.
   assert.equal(process.env.LANG, 'C');
   assert.equal(process.env.LC_ALL, 'C');
@@ -101,6 +126,7 @@ if (process.argv[2] === 'alpine') {
       openssl: process.versions.openssl,
       inventory,
       sources,
+      binaries,
     }),
   );
 }

@@ -71,7 +71,8 @@ The [section 30 record](PHASE1_AUDIT.md#section-30-acceptance-record) maps all 4
 - [x] Compare the [17 outstanding records](TEST_RESULTS.md#upstream-review-of-17-outstanding-records) with GNU source history and registry dispositions. Confirm two existing glibc fixes and classify a sixth dispute.
 - [x] Test a [separate Alpine runtime](TEST_RESULTS.md#runtime-alternatives-and-six-disputes) and verify six dispute classifications against the registry and Wolfi determinations. The comparison does not change deployed images.
 - [x] Compare [Debian GCC 16](TEST_RESULTS.md#debian-gcc-16-package-and-header-verification) with the GNU backport and verify the packaged header. No shipping package was replaced.
-- [ ] Obtain shipping evidence for seven GCC and two glibc records. Independently review the six disputes before closing engineering item 10. Financial activation remains blocked.
+- [x] Verify [aligned allocation in the shipping library](TEST_RESULTS.md#shipping-binary-review), pin the reviewed binaries and limit native loading and pthread stack reuse.
+- [ ] Obtain shipping evidence for six GCC and two glibc records. Independently review the six disputes before closing engineering item 10. Financial activation remains blocked.
 - [ ] **NOT RUN** for human approval of a fresh payment on this revision. The prompt and ledger were exercised with simulated terminals. The completed weather purchase must stay cached.
 - [ ] **NOT RUN** for an independent security review. This and a further supervised rehearsal are [future activation requirements](MAINNET_CHECKLIST.md).
 

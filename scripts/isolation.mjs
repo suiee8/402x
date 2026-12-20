@@ -32,9 +32,12 @@ function command(args, prefix = compose) {
   return JSON.parse(r.stdout);
 }
 const { services, volumes } = command(['config', '--format', 'json']);
-function checkCatalogEnvironment(spec) {
+function checkRuntimeEnvironment(spec) {
   for (const key of Object.keys(spec.environment ?? {})) {
-    assert(!/^(LANG|LANGUAGE|NLSPATH|LOCPATH|LC_.*)$/.test(key), 'Catalog environment override');
+    assert(
+      !/^(LANG|LANGUAGE|NLSPATH|LOCPATH|LC_.*|GLIBC_TUNABLES|LD_.*|NODE_OPTIONS)$/.test(key),
+      'Runtime environment override',
+    );
   }
 }
 if (configOnly) {
@@ -42,7 +45,7 @@ if (configOnly) {
     ['config', '--format', 'json'],
     ['compose', '--env-file', '.env.example', '-f', 'infra/bootstrap.yaml'],
   );
-  for (const spec of Object.values(bootstrap.services)) checkCatalogEnvironment(spec);
+  for (const spec of Object.values(bootstrap.services)) checkRuntimeEnvironment(spec);
 }
 for (const name of ['vault', 'unlock', 'ledger', 'seller-db', 'tls', 'trust', 'models']) {
   assert.equal(volumes[name].external, true);
@@ -73,7 +76,7 @@ const mounts = {
 };
 assert.deepEqual(Object.keys(services).sort(), Object.keys(mounts).sort());
 for (const [name, spec] of Object.entries(services)) {
-  if (name !== 'ollama') checkCatalogEnvironment(spec);
+  if (name !== 'ollama') checkRuntimeEnvironment(spec);
   assert.equal(spec.user, '65532:65532');
   assert.equal(spec.read_only, true);
   assert(spec.pids_limit > 0 && spec.mem_limit > 0 && Number(spec.cpus) > 0);

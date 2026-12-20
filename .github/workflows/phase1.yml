@@ -108,6 +108,17 @@ jobs:
             -v "$PWD/.env.example:/app/.env.example:ro" \
             x402-phase1-runtime:local scripts/check-workers.mjs
           node scripts/check-relays.mjs
+      - name: Verify the reviewed x86-64 allocator and Node imports
+        shell: bash
+        run: |
+          set -euo pipefail
+          id=$(docker create --network none --read-only --cap-drop ALL --security-opt no-new-privileges x402-phase1-runtime:local)
+          trap 'docker rm "$id" >/dev/null' EXIT
+          docker cp "$id:/usr/lib/libstdc++.so.6.0.36" "$RUNNER_TEMP/libstd.so"
+          docker cp "$id:/nodejs/bin/node" "$RUNNER_TEMP/nodebin"
+          docker run --rm -i --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
+            -v "$RUNNER_TEMP/libstd.so:/std.so:ro" -v "$RUNNER_TEMP/nodebin:/nodebin:ro" \
+            phase1-check:local bash -euo pipefail < infra/ci/check-imports.sh
       - name: Compare Alpine musl on x64 with no payment stores
         shell: bash
         run: |
