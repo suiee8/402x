@@ -91,6 +91,18 @@ export function append(
   event: string,
   taskId: string | null = null,
   tx: string | null = null,
+  release?: {
+    nonce: string;
+    expiry: number;
+    block: string;
+    hash: string;
+    timestamp: string;
+    prior: string;
+    sent: boolean;
+    amount: string;
+    operator: string;
+  },
+  predecessor?: string,
 ) {
   check(/^[A-Z][A-Z0-9_]{1,63}$/.test(event), 'UNSAFE_AUDIT_REASON');
   check(taskId === null || /^[a-f0-9-]{36}$/.test(taskId), 'INVALID_TASK_ID');
@@ -121,7 +133,9 @@ export function append(
           ? 'APPROVED'
           : 'PENDING'
       : 'NONE',
-    state: row?.state ?? null,
+    state: release ? 'RELEASED_UNSETTLED' : (row?.state ?? null),
+    release,
+    predecessor,
     accountingDigest: accountingDigest(db),
     transaction: tx === null ? null : hash32.parse(tx),
     verified: tx !== null,

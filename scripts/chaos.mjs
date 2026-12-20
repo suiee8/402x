@@ -29,6 +29,9 @@ const policy = config({
   APPROVAL_ABOVE_ATOMIC: '0',
 });
 const phases = [
+  'BEFORE_RELEASE_CHECK',
+  'BEFORE_RELEASE_WRITE',
+  'AFTER_RELEASE_WRITE',
   'CREATED',
   'CHALLENGE_VALIDATED',
   'APPROVAL_PENDING',
@@ -81,6 +84,14 @@ if (phase) {
   if (phase === 'CANCELLED') db.cancel();
   if (phase === 'FAILED_BEFORE_SIGNING') db.failure(task, 'WALLET_DISABLED');
   db.beginSigning(task, nonce, now + 60, 1n);
+  if (phase.includes('RELEASE_')) {
+    if (phase === 'BEFORE_RELEASE_CHECK') crash();
+    db.claimRelease(nonce, db.integrity().head);
+    const proof = { used: false, number: 22n, hash: tx, timestamp: BigInt(now + 181) };
+    if (phase === 'BEFORE_RELEASE_WRITE') crash();
+    db.releaseExpired(policy.purchaseId, nonce, 'd'.repeat(64), proof);
+    crash();
+  }
   db.signed();
   db.submitting(task, nonce);
   if (phase === 'SETTLEMENT_UNKNOWN' || phase === 'RECONCILIATION_REQUIRED') {
@@ -110,13 +121,20 @@ if (phase) {
       );
       const db = new Ledger(name, policy, () => now + 100);
       try {
-        const expected = ['CREATED', 'CHALLENGE_VALIDATED'].includes(point)
-          ? null
-          : point === 'DELIVERY_VALIDATED'
-            ? 'SETTLED'
-            : point;
+        const expected =
+          point === 'AFTER_RELEASE_WRITE'
+            ? 'RELEASED_UNSETTLED'
+            : point.startsWith('BEFORE_RELEASE_')
+              ? 'SIGNING'
+              : ['CREATED', 'CHALLENGE_VALIDATED'].includes(point)
+                ? null
+                : point === 'DELIVERY_VALIDATED'
+                  ? 'SETTLED'
+                  : point;
         assert.equal(db.state(), expected);
         const count = (event) => db.log().filter((row) => row.event === event).length;
+        if (point.includes('RELEASE_'))
+          assert.equal(count('RELEASED_UNSETTLED'), point === 'AFTER_RELEASE_WRITE' ? 1 : 0);
         assert(count('SIGNED') <= 1 && count('SUBMITTING') <= 1);
         const before = db.integrity();
         if (db.status().unresolved) {

@@ -24,20 +24,35 @@ import { QuorumReader } from './settlement.js';
 import { loadWallet } from './signer.js';
 import { inspectRepeat, reconcile } from './reconciliation.js';
 import { purchase } from './service.js';
+import { release, releaseStatement } from './release.js';
+import { policyGuard } from '../../../packages/config/attestation.js';
+import { trust } from '../../../packages/config/attestation.js';
+import { verifyCheckpoint } from '../../../packages/audit/anchor.js';
 import { validateChallenge } from './challenge.js';
 import { validatedPlan } from '../../buyer/src/controller.js';
 
 const readInput = () => parseJson(readFileSync(0, 'utf8'), 8192);
 const request = z.strictObject({ task: taskSchema, plan: z.unknown() });
-async function main() {
+export async function main(input: () => unknown = readInput) {
   process.umask(0o077);
   requireIsolation();
-  const p = config(environment());
-  const db = new Ledger('/state/ledger.sqlite', p, nowSec, false, process.argv[2] === 'dashboard');
+  const guard = ['buy', 'e2e'].includes(process.argv[2] ?? '') ? policyGuard() : undefined;
   try {
-    return await dispatch(process.argv[2], db, p);
+    const p = config(environment());
+    const db = new Ledger(
+      '/state/ledger.sqlite',
+      p,
+      nowSec,
+      false,
+      ['dashboard', 'anchor-verify', 'anchor-head'].includes(process.argv[2] ?? ''),
+    );
+    try {
+      return await dispatch(process.argv[2], db, p, input, transport, guard?.check);
+    } finally {
+      db.close();
+    }
   } finally {
-    db.close();
+    guard?.close();
   }
 }
 
@@ -47,8 +62,16 @@ export async function dispatch(
   p: Policy,
   input: () => unknown = readInput,
   connect: () => Transport = transport,
+  verifyPolicy?: () => void,
 ) {
   if (op === 'dashboard') return db.dashboard();
+  if (op === 'anchor-head') return db.integrity();
+  if (op === 'anchor-verify') {
+    const key = trust().anchor;
+    check(key, 'ANCHOR_KEY_REQUIRED');
+    return verifyCheckpoint(input(), p.purchaseId, key, (n) => db.auditAt(n));
+  }
+  if (op === 'release-statement') return releaseStatement(db);
   if (op === 'status') return db.status();
   if (op === 'verify') return db.integrity();
   if (op === 'log') return db.log();
@@ -78,6 +101,7 @@ export async function dispatch(
   const net = connect(),
     chain = new QuorumReader(net, p);
   if (op === 'reconcile') return await reconcile(db, chain);
+  if (op === 'release-expired') return release(db, chain, input());
   if (op === 'inspect-repeat') return await inspectRepeat(db, chain);
   if (op === 'audit-payment') {
     const a = db.authorization(),
@@ -85,7 +109,9 @@ export async function dispatch(
     const events = db
       .log()
       .map((row) => z.object({ event: z.string(), transaction: hash32.nullable() }).parse(row));
-    const lifecycle = events.filter((e) => ['SIGNED', 'SUBMITTING', 'SETTLED'].includes(e.event));
+    const lifecycle = events
+      .slice(events.map((e) => e.event).lastIndexOf('RELEASED_UNSETTLED') + 1)
+      .filter((e) => ['SIGNED', 'SUBMITTING', 'SETTLED'].includes(e.event));
     const count = (name: string) => lifecycle.filter((e) => e.event === name).length;
     check(
       a.sent &&
@@ -129,7 +155,25 @@ export async function dispatch(
   if (op === 'e2e') check(p.liveOptIn, 'LIVE_TEST_DISABLED');
   const req = request.parse(input());
   const result = await purchase(
-    { policy: p, ledger: db, chain, net, wallet: () => loadWallet(p) },
+    {
+      policy: p,
+      ledger: db,
+      chain,
+      net,
+      wallet: () => {
+        check(verifyPolicy, 'POLICY_UNSIGNED');
+        verifyPolicy();
+        const wallet = loadWallet(p);
+        return {
+          ...wallet,
+          signTypedData(data) {
+            verifyPolicy();
+            return wallet.signTypedData(data);
+          },
+        };
+      },
+      ...(verifyPolicy ? { verifyPolicy } : {}),
+    },
     req.task,
     req.plan,
   );

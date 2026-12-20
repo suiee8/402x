@@ -1,6 +1,9 @@
 // Trusted local CLI. Container roles exchange typed JSON through separate stdin/stdout pipes.
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { realpathSync, writeFileSync, statSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import { anchored, requestCheckpoint } from '../packages/audit/anchor.js';
 import { parseEnv } from 'node:util';
 import { createInterface } from 'node:readline/promises';
 import { formatUnits } from 'viem';
@@ -54,6 +57,8 @@ const proof = z.object({
   confirmed: z.literal(true),
 });
 const ops = new Set([
+  'anchor-head',
+  'anchor-verify',
   'dashboard',
   'status',
   'verify',
@@ -253,6 +258,47 @@ export async function runOperator(
     docker(['run', '--rm', '-T', '--no-deps', 'planner', ai, 'warm'], undefined, false, 360000);
   const control = (cmd: string, input?: unknown) =>
     run(ops.has(cmd) ? 'ops' : 'inspector', app, cmd, input);
+  if (op === 'anchor' || (op === 'verify' && argument === '--anchor')) {
+    const path = env.X402_ANCHOR_DIR;
+    check(path, 'ANCHOR_MOUNT_REQUIRED');
+    const dir = realpathSync(path);
+    check(
+      (relative(process.cwd(), dir).startsWith('..') || statSync(dir).dev !== statSync('.').dev) &&
+        statSync(dir).isDirectory(),
+      'ANCHOR_MOUNT_REQUIRED',
+    );
+    if (op === 'verify') {
+      const value = parseJson(readFileSync(join(dir, 'trusted-checkpoint.json'), 'utf8'), 8192);
+      return output(control('anchor-verify', value));
+    }
+    if (argument === '--request')
+      return output(requestCheckpoint(control('anchor-head'), p.purchaseId));
+    const record = anchored.parse(
+      parseJson(readFileSync(join(dir, 'incoming.json'), 'utf8'), 8192),
+    );
+    control('anchor-verify', record);
+    writeFileSync(join(dir, record.checkpoint.head + '.json'), JSON.stringify(record), {
+      flag: 'wx',
+      mode: 0o600,
+      flush: true,
+    });
+    return output({ anchored: true, events: record.checkpoint.events });
+  }
+  if (op === 'release-statement') return output(control(op));
+  if (op === 'release-expired') {
+    check(process.stdin.isTTY && process.stdout.isTTY, 'TERMINAL_REQUIRED');
+    const terminal = createInterface({ input: process.stdin, output: process.stdout });
+    try {
+      const purchaseId = await terminal.question(
+        'Type the entire purchase ID to check for release: ',
+      );
+      check(purchaseId === p.purchaseId, 'CONFIRMATION_REQUIRED');
+      const signature = readFileSync('artifacts/release-approval.sig', 'utf8').trim();
+      return output(control(op, { purchaseId, signature }));
+    } finally {
+      terminal.close();
+    }
+  }
   if (op === 'config') {
     output({
       profile: p.network,

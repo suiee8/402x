@@ -39,9 +39,19 @@ const graph = {
   EXPIRED: [],
   DENIED: [],
   FAILED_BEFORE_SIGNING: [],
+  RELEASED_UNSETTLED: [],
 } as const;
 export type State = keyof typeof graph;
 export function allowedTransition(from: State, to: State) {
+  if (to === 'RELEASED_UNSETTLED')
+    return [
+      'SIGNING',
+      'SIGNED',
+      'SUBMITTING',
+      'SETTLEMENT_PENDING',
+      'SETTLEMENT_UNKNOWN',
+      'RECONCILIATION_REQUIRED',
+    ].includes(from);
   const next: readonly State[] = graph[from];
   return next.includes(to);
 }
@@ -91,6 +101,14 @@ export class Ledger {
   }
   close() {
     this.db.close();
+  }
+  auditAt(events: number) {
+    return this.transaction(() => {
+      const verified = this.integrity();
+      if (events > verified.events) return undefined;
+      const hash = this.db.prepare('SELECT hash FROM audit WHERE seq=?').get(events)?.hash;
+      return typeof hash === 'string' ? hash : undefined;
+    }, 'read');
   }
   private transaction<T>(fn: () => T, mode: 'write' | 'read' | 'initialize' = 'write'): T {
     if (mode === 'read' && this.db.isTransaction) return fn();
@@ -148,7 +166,7 @@ export class Ledger {
   }
   state(): State | null {
     const r = this.row();
-    if (!r) return null;
+    if (!r) return this.lastRelease() ? 'RELEASED_UNSETTLED' : null;
     check(isState(r.state), 'CORRUPT_STATE');
     return r.state;
   }
@@ -289,7 +307,14 @@ export class Ledger {
         }
       } else
         check(
-          !state || ['EXPIRED', 'CANCELLED', 'DENIED', 'FAILED_BEFORE_SIGNING'].includes(state),
+          !state ||
+            [
+              'RELEASED_UNSETTLED',
+              'EXPIRED',
+              'CANCELLED',
+              'DENIED',
+              'FAILED_BEFORE_SIGNING',
+            ].includes(state),
           'DUPLICATE_PURCHASE',
         );
       const count = this.db.prepare('SELECT count(*) n FROM attempts WHERE ts>?').get(now - 60);
@@ -385,7 +410,14 @@ export class Ledger {
       const prior = this.state();
       if (
         prior &&
-        !['APPROVED', 'EXPIRED', 'CANCELLED', 'DENIED', 'FAILED_BEFORE_SIGNING'].includes(prior)
+        ![
+          'RELEASED_UNSETTLED',
+          'APPROVED',
+          'EXPIRED',
+          'CANCELLED',
+          'DENIED',
+          'FAILED_BEFORE_SIGNING',
+        ].includes(prior)
       )
         throw new GuardError('DUPLICATE_PURCHASE');
       check(
@@ -404,7 +436,7 @@ export class Ledger {
         this.db
           .prepare("INSERT INTO purchases VALUES(?,?,?,?,?,'CREATED',?,?)")
           .run(id, JSON.stringify(task), p.digest, challenge, amount, now, now);
-        append(this.db, p, now, 'CREATED', task.taskId);
+        append(this.db, p, now, 'CREATED', task.taskId, null, undefined, this.lastRelease());
         this.transition('CHALLENGE_VALIDATED');
         if (decision.approvalRequired) {
           const expires = Math.min(now + 90, task.deadline);
@@ -467,11 +499,89 @@ export class Ledger {
   beginSigning(t: Task, nonce: string, expiry: number, startBlock: bigint) {
     this.transaction(() => {
       const now = this.recheck(t);
+      check(
+        !this.db
+          .prepare("SELECT 1 FROM audit WHERE json_extract(body,'$.release.nonce')=?")
+          .get(nonce.toLowerCase()),
+        'NONCE_RETIRED',
+      );
       check(expiry > now + 6 && expiry <= now + 60 && startBlock >= 0n, 'INVALID_EXPIRY');
       this.db
         .prepare('INSERT INTO authorizations(nonce,id,expiry,startBlock) VALUES(?,?,?,?)')
         .run(hash32.parse(nonce).toLowerCase(), this.p.purchaseId, expiry, String(startBlock));
       this.transition('SIGNING');
+    });
+  }
+  private lastRelease() {
+    const row = this.db
+      .prepare(
+        "SELECT hash FROM audit WHERE json_extract(body,'$.event')='RELEASED_UNSETTLED' AND json_extract(body,'$.purchaseId')=? ORDER BY seq DESC LIMIT 1",
+      )
+      .get(this.p.purchaseId);
+    return typeof row?.hash === 'string' ? row.hash : undefined;
+  }
+  claimRelease(nonce: string, head: string) {
+    this.transaction(() => {
+      const now = this.time(),
+        s = this.state();
+      check(
+        s &&
+          allowedTransition(s, 'RELEASED_UNSETTLED') &&
+          this.authorization().nonce === nonce &&
+          this.integrity().head === head,
+        'STALE_RELEASE',
+      );
+      const recent = this.db
+        .prepare(
+          "SELECT count(*) n FROM audit WHERE json_extract(body,'$.event')='RELEASE_CHECK' AND unixepoch(json_extract(body,'$.time'))>?",
+        )
+        .get(now - 60);
+      check(recent?.n === 0, 'RELEASE_RATE_LIMIT');
+      append(this.db, this.p, now, 'RELEASE_CHECK', this.task().taskId);
+    });
+  }
+  releaseExpired(
+    id: string,
+    nonce: string,
+    operator: string,
+    proof: { used: boolean; number: bigint; hash: string; timestamp: bigint },
+  ) {
+    return this.transaction(() => {
+      check(id === this.p.purchaseId && ID.safeParse(operator).success, 'INVALID_RELEASE');
+      const prior = this.state();
+      if (prior === 'RELEASED_UNSETTLED') return false;
+      check(prior && allowedTransition(prior, 'RELEASED_UNSETTLED'), 'INVALID_TRANSITION');
+      const a = this.authorization(),
+        t = this.task();
+      check(
+        a.nonce === nonce &&
+          !proof.used &&
+          proof.number >= a.startBlock &&
+          proof.timestamp > BigInt(a.expiry) + 120n &&
+          BigInt(hash32.parse(proof.hash)) > 0n,
+        'RELEASE_PROOF_CHANGED',
+      );
+      const row = this.db
+        .prepare('SELECT amount FROM reservations WHERE id=? AND settledDay IS NULL AND tx IS NULL')
+        .get(id);
+      check(
+        typeof row?.amount === 'number' && BigInt(row.amount) === this.p.price,
+        'RESERVATION_LOST',
+      );
+      for (const table of ['reservations', 'authorizations', 'approvals', 'purchases'])
+        this.db.prepare('DELETE FROM ' + table + ' WHERE id=?').run(id);
+      append(this.db, this.p, this.time(), 'RELEASED_UNSETTLED', t.taskId, null, {
+        nonce,
+        expiry: a.expiry,
+        prior,
+        sent: a.sent,
+        amount: String(row.amount),
+        operator,
+        hash: proof.hash,
+        block: String(proof.number),
+        timestamp: String(proof.timestamp),
+      });
+      return true;
     });
   }
   signed() {

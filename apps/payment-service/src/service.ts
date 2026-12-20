@@ -28,6 +28,7 @@ export type Context = {
   chain: ChainReader;
   wallet: () => Wallet;
   clock?: Clock;
+  verifyPolicy?: () => void;
 };
 async function unpaid(net: Transport, db: Ledger, task: Task) {
   db.claimUnpaidAttempt(task);
@@ -93,6 +94,7 @@ export async function purchase(ctx: Context, task: Task, plan: unknown) {
         !signed.sent,
       'SIGNED_PAYLOAD_CHANGED',
     );
+    ctx.verifyPolicy?.();
     db.submitting(task, nonce);
     // A single signed request. No retry wrapper, fallback seller or recursive 402 handling.
     const paid = await net('paid', { authorization: header });
