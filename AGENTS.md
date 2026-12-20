@@ -14,7 +14,7 @@ Run `npm run verify` for the full offline gate, including the compiled four-work
 
 For approval regressions run `npm test -- tests/unit/ledger.test.ts tests/integration/confirmation.test.ts tests/concurrency/controls.test.ts`. These use disposable stores and simulated terminals. Never confirm an operation against the original ledger for a test. At the exact approval deadline the CLI must stop offering the task for continuation. The next discovery records expiry.
 
-The local v0.1.0-testnet candidate requires sealed keys for new installations. Keep the original legacy installation keyless. Never provision a missing unlock volume, run setup to migrate, or try to sign from the legacy wallet. The local candidate and tag have no publication approval.
+The v0.1.0-testnet candidate requires sealed keys for new installations. Keep the original legacy installation keyless. Never provision a missing unlock volume, run setup to migrate, or try to sign from the legacy wallet. The operator authorized pushing only the release branch and its annotated tag. Keep the tag fixed at the verified candidate. No merge, package publication, build attestation, activation or live test is authorized.
 
 The original weather-demo-v1 purchase is complete. Reverify it with the keyless inspector and repeat it only in dry-run mode. Expect a cache hit with the same receipt. If the original ledger or seller journal is absent, stop and identify the correct Docker engine. Never recreate payment state or issue a new authorization to reproduce a successful test.
 

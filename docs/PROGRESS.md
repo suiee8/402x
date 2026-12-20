@@ -8,11 +8,12 @@ The [compliance matrix](SPEC_COMPLIANCE.md) separates the previous acceptance cr
 - [x] B — Final payload comparison, fresh sealed storage, deterministic properties, mutation, recovery, chaos, two local SDK directions, both model sizes and hostile seller. [Results](TEST_RESULTS.md).
 - [ ] B2 and B8 — BLOCKED for signed cancellation and an external test seller. [Delivery constraints](MAINNET_RESEARCH.md#signed-cancellation-feasibility) and [interoperability scope](INTEROP.md).
 - [x] C — Local scans, workflow files, role restrictions and documentation. [Control review](RELEASE_SECURITY.md).
-- [ ] C — BLOCKED for rootless engine changes, protected branches, independent advisory resolution and hosted checks including CodeQL. No publication or attestation authorization.
+- [x] C — Verify the [hosted runs](TEST_RESULTS.md#hosted-release-checks) for the tag and corrected release branch, including CodeQL on the branch.
+- [ ] C — BLOCKED for rootless engine changes, protected branches and independent advisory resolution. No package or attestation authorization.
 - [ ] D — BLOCKED for new live scenarios without separate approval and a suitable dedicated installation. Two historical outcomes and eight unexecuted live cases are listed [individually](TEST_RESULTS.md#live-scenario-register).
 - [x] E — Dashboard and alert visibility, keyless doctor diagnostics and two in-process [incident drills](INCIDENT_RESPONSE.md).
 - [x] F — Read-only report, denial tests, mock-only adapter and [research](MAINNET_RESEARCH.md). All 16 production gates remain BLOCKED. Activation is DISABLED.
-- [x] G — Apache-2.0 files, diagrams, five ADRs, case study, [demo](DEMO.md), release notes and clean local rehearsal. Local tag only. No push, publication or production credentials.
+- [x] G — Apache-2.0 files, diagrams, five ADRs, case study, [demo](DEMO.md), release notes and clean local rehearsal. Pushed `codex/testnet-release` and the original `v0.1.0-testnet` tag to GitHub. No merge, package publication or production credentials.
 
 ## Original brief review
 

@@ -1,8 +1,23 @@
 # Phase 1 verification record
 
+## Hosted release checks
+
+2026-12-20 · Mainnet DISABLED. The operator authorized the existing annotated tag and release branch on GitHub. No live payment, original wallet or payment store was used. Main did not change. The build attestation workflow is a separate publishing action and was not run.
+
+| Git revision                                                       | Hosted evidence                                                                                                                                               | Result                                                                              |
+| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| Tag `v0.1.0-testnet` at `535093de730bc11d62b495e6fa6cb484169af83e` | [Phase 1 on the original tag](https://github.com/suiee8/402x/actions/runs/50589833410)                                                                        | PASS, all three jobs. This is the 365-test candidate.                               |
+| Branch `797349c`                                                   | [Phase 1](https://github.com/suiee8/402x/actions/runs/50589670236), [initial review](https://github.com/suiee8/402x/actions/runs/50589670278)                 | Phase 1 PASS. Review FAIL on Dockerfile lint and CodeQL.                            |
+| Branch `0e82290`                                                   | [Phase 1](https://github.com/suiee8/402x/actions/runs/50589976650), [second review](https://github.com/suiee8/402x/actions/runs/50589976638)                  | Phase 1 and scanner job PASS. CodeQL FAIL for `js/missing-rate-limiting`.           |
+| Branch `84b0a3b70ec9da8b90ed54a0d70e5b7e7c0a0dc0`                  | [Phase 1](https://github.com/suiee8/402x/actions/runs/50590397072), [static and supply chain review](https://github.com/suiee8/402x/actions/runs/50590397097) | PASS, all five jobs. 366 tests in 29 files, 96.00% line and 97.86% branch coverage. |
+
+The two push filters now include the release branch. The original tag remains fixed and predates those changes. [Phase 1](../.github/workflows/phase1.yml) includes native macOS and Windows runs, Gitleaks history, Linux tests on Debian, Alpine and forky, shipping image checks and vendor evidence. [Review](../.github/workflows/review.yml) checks CodeQL results locally and runs the scanner, restricted-role, image, hostile seller, mutation and crash checks. The Linux job still warns that historical runtime remediation is incomplete. This warning remains visible. The nine shipping records and six disputes still require separate evidence. Verify later documentation commits against their own GitHub Actions runs.
+
+Hadolint exited with status 1 on DL3066 and DL3059. The CI image now uses numeric UID and GID 1000 and the Alpine comparison stage combines adjacent package installation steps. The [CodeQL rule](https://codeql.github.com/codeql-query-help/javascript/js-missing-rate-limiting/) flagged the seller's expensive handler. It already counted requests inline. A regression test reproduced HTTP 400 on the 41st request. [Dedicated middleware](../apps/seller/src/routes.ts) now enforces the existing shared 40-request rolling minute before admission, returning 429. The [test](../tests/integration/purchase.test.ts) also checks expiry and retained buyer exposure. No security query, financial ceiling, check or test was disabled. The [updated pins](VERIFIED_DEPENDENCIES.md) apply to the branch only.
+
 ## Local testnet release candidate · 2026-12-20
 
-**Mainnet DISABLED. No fresh payment or wallet access.** The local branch starts at `36880da5a38dc3187d38816abcbcac703159e6ad`. Its [hosted run](https://github.com/suiee8/402x/actions/runs/50532886878) passed on Linux, Windows and macOS. The new candidate is unpublished. Its hosted checks, including CodeQL and provenance, are NOT RUN. The evidence below supersedes older counts for this checkout.
+**Mainnet DISABLED. No fresh payment or wallet access.** The local branch starts at `36880da5a38dc3187d38816abcbcac703159e6ad`. Its [hosted run](https://github.com/suiee8/402x/actions/runs/50532886878) passed on Linux, Windows and macOS. At the time of this local rehearsal the candidate was unpublished and hosted checks were NOT RUN. The following figures describe the original tag. See the hosted record above for subsequent changes.
 
 ### Offline suite
 

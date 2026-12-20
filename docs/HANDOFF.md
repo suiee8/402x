@@ -1,8 +1,14 @@
 # 402x Phase 1 handoff
 
-## Local candidate · 2026-12-20
+## GitHub release branch · 2026-12-20
 
-Branch `codex/testnet-release`, local tag `v0.1.0-testnet`. Use `git rev-parse "v0.1.0-testnet^{commit}"` to identify the release commit. No remote publication was authorized. Main remained at `36880da5a38dc3187d38816abcbcac703159e6ad`, verified against [run 50532886878](https://github.com/suiee8/402x/actions/runs/50532886878). Hosted success covers that baseline only. Local code and rehearsal checkpoint `c00618e` includes the offline demo, review workflows, Apache-2.0 and mock-only production assessment. Documentation records follow.
+The operator authorized the push of [codex/testnet-release](https://github.com/suiee8/402x/tree/codex/testnet-release) and [v0.1.0-testnet](https://github.com/suiee8/402x/tree/v0.1.0-testnet). The annotated tag stays at `535093de730bc11d62b495e6fa6cb484169af83e`. [Phase 1](https://github.com/suiee8/402x/actions/runs/50589833410) passed on that exact revision. The release branch includes subsequent CI and seller rate-limit changes. Read the [hosted results](TEST_RESULTS.md#hosted-release-checks) before comparing revisions. The tag predates the fixes. Do not move it.
+
+The hosted checks at `84b0a3b70ec9da8b90ed54a0d70e5b7e7c0a0dc0` cover the seller change and the new dependency pins. The Linux job still reports the historical runtime advisory warning. Later documentation commits have their own runs. Check the full SHA on both workflow pages. Main remained at `36880da5a38dc3187d38816abcbcac703159e6ad`. No merge, package publication, release attestation, wallet operation or payment was performed. Mainnet stays DISABLED.
+
+## Earlier local candidate · 2026-12-20
+
+Branch `codex/testnet-release`, local tag `v0.1.0-testnet`. Use `git rev-parse "v0.1.0-testnet^{commit}"` to identify the release commit. At that checkpoint no remote publication was authorized. Main remained at `36880da5a38dc3187d38816abcbcac703159e6ad`, verified against [run 50532886878](https://github.com/suiee8/402x/actions/runs/50532886878). Hosted success covers that baseline only. Local code and rehearsal checkpoint `c00618e` includes the offline demo, review workflows, Apache-2.0 and mock-only production assessment. Documentation records follow.
 
 [Compliance](SPEC_COMPLIANCE.md), [test results](TEST_RESULTS.md) and [progress](PROGRESS.md) distinguish the local candidate from the original Phase 1 record below. The Windows and clean Linux checks passed 365 tests each. The targeted mutation, recovery and model results are scoped in those records. The only historical transfer remains the 2026-12-19 weather purchase. The release work used no original wallet, ledger or seller journal. The original models were mounted read-only during evaluation.
 

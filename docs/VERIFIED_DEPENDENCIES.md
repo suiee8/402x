@@ -1,5 +1,11 @@
 # Phase 1 dependency review
 
+## Release branch after the tag · 2026-12-20
+
+The branch adds [express-rate-limit 8.7.6](https://www.npmjs.com/package/express-rate-limit/v/8.7.6) and transitive [ip-address 10.7.7](https://www.npmjs.com/package/ip-address/v/10.7.7). Both are MIT-licensed. Registry tarball URLs and SHA-512 integrity values matched the lock for all 18 direct dependencies and the new transitive package. Neither new package declares a preinstall, install or postinstall hook. Install scripts remain disabled. The [seller](../apps/seller/src/routes.ts) uses a [custom store](https://express-rate-limit.mintlify.app/guides/creating-a-store) to retain the sliding window across all routes.
+
+`node scripts/check-lock.mjs` verified 274 registry integrity pins. Windows npm audit and OSV reported zero issues. npm verified 248 registry signatures and 94 attestations. The updated CycloneDX inventory has 273 components. The differences below describe the original tag.
+
 ## Local release recheck · 2026-12-20
 
 All 17 direct versions and SHA-512 integrity values matched registry metadata. [The lock check](../scripts/check-lock.mjs) verifies exact dependency declarations and 272 registry pins. Only the optional macOS fsevents 2.3.3 install hook is declared. Lifecycle scripts stay disabled. Clean Windows installation added 246 packages. npm audit and OSV found zero issues, npm verified 246 signatures and 92 attestations, and the local CycloneDX inventory has 271 components. The release added no npm dependencies. [Scanner pins and provenance scope](RELEASE_SECURITY.md) complement the table below.

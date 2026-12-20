@@ -28,6 +28,12 @@ The signer can access both the sealed record and unlock file. Protect both volum
 
 Immediately before dispatch, the service checks the SDK's final encoded payment, including the exact accepted requirements, against a retained approval and the authorization actually signed. A changed quote, payer, nonce, deadline, signature or encoded header stops submission. If signing could already have happened, preserve exposure. Follow [the recovery guide](INCIDENT_RESPONSE.md).
 
+## Seller request limit
+
+The seller accepts up to 40 requests in a rolling 60 seconds across health, catalog and payment routes. Its Unix socket has a single shared bucket. Request headers cannot choose a new one. The [middleware](../apps/seller/src/routes.ts) uses monotonic time and holds at most 40 timestamps per process. A restart clears this traffic counter. The separate durable buyer budgets and request limits are unchanged.
+
+An excess request returns HTTP 429 before checking a signature or admitting a nonce to the seller journal. A buyer that already submitted a signed payment still keeps its reservation until settlement is resolved. [The boundary test](../tests/integration/purchase.test.ts) checks the 41st request, verifies zero journal admission and facilitator verification or settlement calls and exercises expiry of a single slot.
+
 ## Storage and traffic
 
 The two unsigned requests to the protected endpoint are counted per task, including any retry and manual approval continuation. A SQLite transaction records each claim before sending. The limit survives a restart. Seller verification and settlement reject contradictory success and error fields, unexpected properties and unapproved facilitator extension data.
