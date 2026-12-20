@@ -1,5 +1,13 @@
 # 402x Phase 1 handoff
 
+## Confirmation and RPC checks at 16608ca
+
+`npm run verify` passed all 492 tests in 36 files, including 18 new operator cases. Both four-worker exercises retained a single reservation without signatures. The compiled signing guard returned `POLICY_UNSIGNED`.
+
+Compared with `00d9f27`, focused Vitest replays against the instrumented settlement module reduced confirmation and discovery survivors from 34 to 7 across 115 mutations and RPC and preflight survivors from 26 to 9 across 94 mutations. Both unmodified controls passed. All 149 previous kills held. See local `artifacts/16608ca92b269b77960413568cd97bf8eb08dd9d/proof-replay/`. The separate full run still uses the original tests at `eeb06aa`.
+
+Review the 16 remaining mutations when the full report arrives. They involve equal lookup bounds, the fixed witness route, redundant promise status checks, a required response field already enforced by Zod and type checks following ABI decoding. No guards were removed or mutations excluded.
+
 ## Focused mutation checks at 1754c8b
 
 `npm run verify` passed 474 tests across 36 files, including 59 new cases. Both compiled four-worker checks kept one reservation with zero signatures. The compiled policy guard returned `POLICY_UNSIGNED`. The offline request still matches both input files.
