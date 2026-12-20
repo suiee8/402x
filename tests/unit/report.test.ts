@@ -5,6 +5,60 @@ import { tmpdir } from 'node:os';
 const load = (name: string) => import('../../scripts/' + name + '.mjs');
 const { safe, publish, verify, render, titles } = await load('report-safe');
 const { settings, snapshot } = await load('report-sources');
+const { currentScans, severityCounts } = await load('report-scans');
+test('counts all scanner levels and refuses stale, dirty, mismatched or partial exports', async () => {
+  const { sha } = await load('report-safe');
+  const head = 'a'.repeat(40),
+    raw = JSON.stringify([
+      { level: 'error', message: 'REPORT_CANARY_hidden' },
+      { level: 'warning' },
+      { level: 'unexpected' },
+    ]);
+  const item = {
+    head,
+    tool: 'hadolint',
+    image: 'tool@sha256:' + 'a'.repeat(64),
+    status: 'PASS',
+    digest: sha(raw),
+  };
+  const collect = (dirty = false, change = {}) => {
+    const rows: string[][] = [];
+    currentScans(
+      (...row: string[]) => rows.push(row),
+      head,
+      dirty,
+      (path: string) =>
+        path.endsWith('index.json') ? JSON.stringify({ hadolint: { ...item, ...change } }) : raw,
+    );
+    return rows.find((r) => r[1] === 'Current hadolint')?.[2];
+  };
+  expect(collect()).toContain('triage open · error 1, warning 1, info 0, style 0, unknown 1');
+  expect(collect()).not.toContain('REPORT_CANARY');
+  expect(collect(true)).toContain('BLOCKED');
+  for (const bad of [{ head: 'b'.repeat(40) }, { status: 'BLOCKED' }, { digest: 'c'.repeat(64) }])
+    expect(collect(false, bad)).toContain('BLOCKED');
+  expect(
+    severityCounts('trivy-runtime', {
+      Results: [
+        { Class: 'os-pkgs', Vulnerabilities: [{ Severity: 'LOW' }] },
+        { Vulnerabilities: [{ Severity: 'HIGH' }] },
+      ],
+    }),
+  ).toMatchObject({ high: 1, low: 1 });
+  expect(
+    severityCounts('osv', { results: [{ packages: [{ vulnerabilities: [{}] }] }] }),
+  ).toMatchObject({ unknown: 1 });
+  expect(
+    severityCounts('semgrep-rules', {
+      paths: { scanned: ['path'] },
+      errors: [],
+      results: [{ extra: { severity: 'ERROR' } }],
+    }),
+  ).toMatchObject({ error: 1 });
+  expect(
+    severityCounts('dockle-runtime', { summary: {}, details: [{ level: 'FATAL' }] }),
+  ).toMatchObject({ fatal: 1 });
+});
 
 function fixture(value: string) {
   return render(

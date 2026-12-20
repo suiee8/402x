@@ -1,5 +1,6 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { writeFileSync, mkdirSync } from 'node:fs';
+import { writeFileSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { childEnv } from './report-safe.mjs';
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim();
@@ -15,9 +16,16 @@ for (const [name, count, dirs] of [
   for (let i = 1; i <= count; i++) {
     assert(head === git('rev-parse', 'HEAD') && !git('status', '--porcelain'));
     const start = Date.now();
+    const output = dir + '/' + randomUUID() + '.json';
     const r = spawnSync(
       process.execPath,
-      ['node_modules/vitest/vitest.mjs', 'run', ...dirs, '--reporter=json'],
+      [
+        'node_modules/vitest/vitest.mjs',
+        'run',
+        ...dirs,
+        '--reporter=json',
+        '--outputFile=' + output,
+      ],
       {
         env: {
           ...childEnv(),
@@ -34,22 +42,33 @@ for (const [name, count, dirs] of [
     );
     let report = {};
     try {
-      report = JSON.parse(r.stdout);
+      report = JSON.parse(readFileSync(output, 'utf8'));
     } catch {
       /* Treat missing output as a failed run. */
+    } finally {
+      rmSync(output, { force: true });
     }
+    assert(head === git('rev-parse', 'HEAD') && !git('status', '--porcelain'));
     const failures = (report.testResults ?? [])
       .filter((f) => f.status === 'failed')
       .map((f) => f.name.replaceAll('\\', '/').split('/tests/').at(-1))
       .filter((f) => /^[\w-]+\/[\w.-]+\.test\.ts$/.test(f));
     const status =
-      r.status === 0 && report.numPassedTests > 0 && !report.numFailedTests ? 'PASS' : 'FAIL';
+      r.status === 0 &&
+      report.success === true &&
+      report.numPassedTests > 0 &&
+      report.numPassedTests === report.numTotalTests &&
+      report.numFailedTests === 0
+        ? 'PASS'
+        : 'FAIL';
     runs.push({
       name,
       i,
       start,
       ms: Date.now() - start,
       status,
+      exit: r.status,
+      captured: typeof report.success === 'boolean',
       passed: report.numPassedTests,
       failed: report.numFailedTests,
       failures,
