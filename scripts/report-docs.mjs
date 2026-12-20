@@ -20,7 +20,7 @@ export function documents(add, db, ready) {
     threat = 'docs/THREAT_MODEL.md',
     record = 'docs/TEST_RESULTS.md',
     gates = 'docs/MAINNET_CHECKLIST.md';
-  const results = reviewed(record, 'b222a41266c548d8091ca011eace5733b05b5579');
+  const results = reviewed(record, '81096087e5ee6c17ba08f3672b14c6ccc8a46a02');
   const pointer = (needle) => {
     const i = results.split('\n').findIndex((s) => s.includes(needle));
     assert(i >= 0);

@@ -1,5 +1,30 @@
 # Phase 1 verification record
 
+## Offline evidence at eeb06aa
+
+These results cover `eeb06aa38dd9ecf9828f6957251eca549e912cbe` on the release branch. Generated JSON, tar archives, coverage, checkpoints and reports stay out of Git. Compare the revision field in the local report to the checkout before relying on it.
+
+**PASS for the offline suite.** Windows verification and the separate clean checkout passed 414 tests in 36 files. Line coverage was 97.41% overall and 95.4% in payment-service main. Branch coverage was 96.46% overall. Both four-worker exercises produced one reservation and zero signatures. The clean install used Node 26.15.1 and npm 11.21.3 with lifecycle scripts disabled. The checkout moved from 12eaf23 to eeb06aa with identical package, lock and toolchain files. Build, simulated quickstart, verify, targeted mutation, chaos and drills passed as a group. Quickstart charged zero. The isolated Linux dependency stage verified 247 registry signatures and 93 attestations and reported no npm audit findings.
+
+**PASS for the detached verifier with a disposable identity.** The CLI accepted a matching public bundle and rejected an altered signature and an extra field. The periodic check detected transient file drift and remained suspended after restoration. These are synthetic checks. No trust key was enrolled.
+
+**PASS for local source scans.** The two pinned Semgrep configurations, Hadolint and OSV reported zero findings. The CycloneDX inventory contained 273 components. **NOT RUN** for local CodeQL. No hosted result is attributed to this unpublished tree.
+
+**BLOCKED for runtime remediation.** Pinned Trivy 0.77.0 with the 2026-12-20 07:12 UTC database reported zero findings at all severities across OS and Node packages for both rebuilt images. The earlier cd5c4cf exports also show zero in both images. The tied results give no reason to switch from Wolfi. They cannot resolve the eight open records or six disputes below.
+
+| Image             | Docker image ID                                                           | Dockle fatal / warning / info / skipped / passed |
+| ----------------- | ------------------------------------------------------------------------- | ------------------------------------------------ |
+| Wolfi runtime     | `sha256:7a9c3f48936d2e41267f0f4b3af215bb9679dfa49f8a24880d424bc76e966da2` | 0 / 0 / 2 / 0 / 14                               |
+| Alpine comparison | `sha256:7688bed05058960f2616ff94ab7f3796fc4fd89831656a002d9709c24fdad074` | 0 / 0 / 2 / 2 / 12                               |
+
+Dockle review remains open for CIS-DI-0005 (image trust) and CIS-DI-0006 (image health check). Digest pins identify the chosen bytes. Publisher authentication still needs review. Compose checks service health separately and some roles are one-shot commands. Alpine skipped DKL-LI-0001 and DKL-LI-0002. Do not infer password or UID checks from those skips.
+
+**FAIL for the first two relay probes** under load at the standard ten-second startup limit. A separate diagnostic measured socket readiness in 14.643, 7.150 and 4.227 seconds for RPC, witness and facilitator. All three networkless containers exited zero under the original five-second shutdown limit. The repository probe and runtime timeouts are unchanged.
+
+**BLOCKED for the full mutation score at this checkpoint.** The older, superseded mutation job was stopped. The current six-file instrumenter produced 2,005 mutants. The default related-file filter discovered no tests in the isolated copy. With the whole suite included, the initial instrumented run timed out on the linked retry under competing load. Only a completed mutation report can supply the score and survivors. The repeat collector and full mutation evidence are separate from the targeted checks below.
+
+**NOT RUN for live payment or chain reads.** No wallet, payment database, seller journal or live endpoint was needed. Mainnet remains disabled.
+
 ## Guarded release checkpoint
 
 **PASS offline** at implementation `12eaf232911127e1d939a38f2b3f0846acd59961`. Eight targeted files passed 71 cases. The 22 hard-kill points include before checking, after the proof, before commit and after commit. Reopened stores retain exposure until commit and show a single release afterward. The simulated buyer lost a signed response, released only after dual proof, made one linked attempt with a different nonce and returned its cached result without a third submission. The 30-second seeded decoder and URL/IP run passed. No counterexample was observed. The targeted fault harness detected 44/44. This is a separate measurement from full Stryker.

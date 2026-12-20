@@ -49,6 +49,16 @@ export function severityCounts(name, data) {
     const k = String(level).toLowerCase();
     counts[Object.hasOwn(counts, k) ? k : 'unknown']++;
   }
+  if (tool === 'dockle') {
+    // Dockle omits successful checks from details. Never turn a malformed
+    // summary or an incomplete list of findings into a clean scan.
+    for (const key of ['fatal', 'warn', 'info', 'skip', 'pass']) {
+      const value = data.summary[key];
+      assert(Number.isSafeInteger(value) && value >= 0);
+      if (key === 'pass') counts.pass = value;
+      else assert.equal(counts[key], value);
+    }
+  }
   return counts;
 }
 export function currentScans(add, head, dirty, load = read) {

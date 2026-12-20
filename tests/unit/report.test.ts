@@ -4,7 +4,26 @@ import { mkdtempSync, rmSync, readFileSync, writeFileSync, readdirSync } from 'n
 import { tmpdir } from 'node:os';
 const load = (name: string) => import('../../scripts/' + name + '.mjs');
 const { safe, publish, verify, render, titles } = await load('report-safe');
-const { settings, snapshot } = await load('report-sources');
+const { settings, snapshot, repeatSummary } = await load('report-sources');
+test('keeps partial, failed and prior repeat runs distinct', () => {
+  const head = 'b'.repeat(40);
+  const runs = Array.from({ length: 20 }, (_, i) => ({
+    i: i + 1,
+    name: 'full',
+    status: 'PASS',
+    captured: true,
+    exit: 0,
+    passed: 414,
+    failed: 0,
+  }));
+  expect(repeatSummary({ head, runs }, head)).toContain('full PASS · 20/20');
+  expect(repeatSummary({ head, runs }, head)).toContain('contention-recovery BLOCKED');
+  expect(() => repeatSummary({ head, runs }, 'c'.repeat(40))).toThrow();
+  expect(() => repeatSummary({ head, runs: [runs[0], runs[0]] }, head)).toThrow();
+  expect(repeatSummary({ head, runs: [{ ...runs[0], status: 'FAIL' }] }, head)).toContain(
+    'full FAIL',
+  );
+});
 const { currentScans, severityCounts } = await load('report-scans');
 test('counts all scanner levels and refuses stale, dirty, mismatched or partial exports', async () => {
   const { sha } = await load('report-safe');
@@ -55,9 +74,12 @@ test('counts all scanner levels and refuses stale, dirty, mismatched or partial 
       results: [{ extra: { severity: 'ERROR' } }],
     }),
   ).toMatchObject({ error: 1 });
-  expect(
-    severityCounts('dockle-runtime', { summary: {}, details: [{ level: 'FATAL' }] }),
-  ).toMatchObject({ fatal: 1 });
+  const dockle = {
+    summary: { fatal: 1, warn: 0, info: 0, skip: 0, pass: 14 },
+    details: [{ level: 'FATAL' }],
+  };
+  expect(severityCounts('dockle-runtime', dockle)).toMatchObject({ fatal: 1, pass: 14 });
+  expect(() => severityCounts('dockle-runtime', { ...dockle, details: [] })).toThrow();
 });
 
 function fixture(value: string) {

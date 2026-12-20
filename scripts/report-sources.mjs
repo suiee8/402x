@@ -228,6 +228,35 @@ export const testArgs = [
     '--outputFile=artifacts/report-tests.tmp.json',
   ],
 ];
+export function repeatSummary(data, head) {
+  assert(data.head === head && Array.isArray(data.runs) && data.runs.length > 0);
+  const totals = { full: 20, 'contention-recovery': 50 };
+  const groups = Object.groupBy(data.runs, (r) => r.name);
+  assert(Object.keys(groups).every((name) => Object.hasOwn(totals, name)));
+  return Object.entries(totals)
+    .map(([name, limit]) => {
+      const rows = groups[name] ?? [];
+      assert(rows.length <= limit);
+      let failed = 0;
+      for (const [i, r] of rows.entries()) {
+        assert(r.i === i + 1 && ['PASS', 'FAIL'].includes(r.status));
+        if (r.status === 'FAIL') failed++;
+        else
+          assert(
+            r.exit === 0 &&
+              r.captured === true &&
+              Number.isSafeInteger(r.passed) &&
+              r.passed > 0 &&
+              r.failed === 0,
+          );
+      }
+      const status = failed ? 'FAIL' : rows.length === limit ? 'PASS' : 'BLOCKED';
+      return (
+        name + ' ' + status + ' · ' + rows.length + '/' + limit + ' runs, ' + failed + ' failed'
+      );
+    })
+    .join(' · ');
+}
 export function tests(add, head, dirty, files) {
   const source = 'artifacts/report-tests.json';
   let result;
@@ -265,7 +294,24 @@ export function tests(add, head, dirty, files) {
         : no;
     add(7, suite, text, stats ? source : 'vitest.config.ts');
   }
-  add(7, 'Flakiness', missing('no repeat-run history'), source);
+  const baseline = 'eeb06aa38dd9ecf9828f6957251eca549e912cbe';
+  for (const revision of new Set([head, baseline])) {
+    const path = 'artifacts/' + revision + '/repeats.json';
+    let value;
+    try {
+      assert(!dirty);
+      value = repeatSummary(JSON.parse(read(path)), revision);
+    } catch {
+      if (revision !== head) continue;
+      value = missing('no matching clean repeat-run history');
+    }
+    add(
+      7,
+      revision === head ? 'Flakiness · current' : 'Flakiness · prior revision ' + revision,
+      value,
+      path,
+    );
+  }
   add(
     12,
     'Type and lint errors',

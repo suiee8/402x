@@ -475,7 +475,7 @@ export function collect(withCode) {
   add(
     13,
     'README commands',
-    'NOT RUN as a group. Historical rehearsal only. Setup, wallet and payment commands excluded.',
+    'PASS at eeb06aa for the offline build, quickstart, verify, targeted mutation, chaos and drills group. See the separate container and report evidence.',
     'docs/TEST_RESULTS.md',
   );
   const rawReady = run('npm', ['run', '--silent', 'mainnet:readiness'], null, [2]);

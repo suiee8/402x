@@ -1,5 +1,11 @@
 # 402x Phase 1 handoff
 
+## Local evidence checkpoint
+
+See [offline evidence at eeb06aa](TEST_RESULTS.md#offline-evidence-at-eeb06aa) for the 414-test gate, clean rehearsal, image identities, scanner counts, activation blockers and timing failures. The [security case](SECURITY_CASE.md) separates exercised controls from claims needing independent review. Keep the [operator checklist](GITHUB_SETTINGS_CHECKLIST.md) manual. Reporting changes after this checkpoint distinguish omitted Dockle successes from findings and label repeat evidence by revision.
+
+The [offline signing request](POLICY_SIGNING_REQUEST.md) is still pending. Never enroll an unauthenticated verification key. No wallet operation, live payment, publication or tag change is part of the evidence collection.
+
 ## Guarded release and offline signing
 
 Resume from the local release branch. The last checked [hosted Phase 1 run](https://github.com/suiee8/402x/actions/runs/50592591422) passed at `c1a8ee1fa017a9a7b33731e8107d0e09c71cd448`. Main remained at `36880da5a38dc3187d38816abcbcac703159e6ad`. Local work is ahead of that run. No push, tag change or hosted verification of local changes occurred.
