@@ -1,5 +1,13 @@
 # 402x Phase 1 handoff
 
+## Ledger accounting and approvals at 4a28290
+
+Local `npm run verify` passed 562 tests in 36 files, including 13 new ledger cases. Branch coverage reached 97.45%. All 48 approval regression tests passed. Both compiled four-worker checks retained one reservation with zero signatures. The policy guard returned `POLICY_UNSIGNED`.
+
+Two focused Vitest replays compared `dad9e35` with `4a28290` using the original `eeb06aa` instrumented ledger. The discovery and approval group caught 30 previous survivors across 162 mutations. The accounting group caught 13 previous survivors and 61 previously uncovered mutations across 104 changes. Both unmodified controls passed and all 150 earlier kills held. Local evidence is in `artifacts/4a282908982859a9bf2df19872507b57f62d28a9/accounting-replay/`. These results apply only to the selected ledger tests.
+
+Review 12 survivors against the full report. IDs 1135, 1157, 1159, 1188, 1190, 1252, 1254, 1621 and 1642 concern row access and database value types. IDs 1148, 1215 and 1238 concern discovery from DENIED and checks on approval states. ID 1642 was previously uncovered. No production guards were changed.
+
 ## Policy and network checks at 5604ca4
 
 Local `npm run verify` passed 549 tests in 36 files, including 26 new cases. Both compiled four-worker checks retained one reservation with zero signatures. The compiled signing guard returned `POLICY_UNSIGNED`. No production files changed.
