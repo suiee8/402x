@@ -1,8 +1,40 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { randomBytes } from 'node:crypto';
 import { generatePrivateKey } from 'viem/accounts';
 import { sealKey, openKey, sealedLength } from '../../packages/wallet/index.js';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+
+it('round trips only sealed bytes on disk and emits no output on authentication failure', () => {
+  const dir = mkdtempSync(join(tmpdir(), '402x-envelope-'));
+  const file = join(dir, 'sealed.dat');
+  const key = generatePrivateKey();
+  const secret = randomBytes(32);
+  const stdout = vi.spyOn(process.stdout, 'write').mockReturnValue(true);
+  const stderr = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+  try {
+    writeFileSync(file, sealKey(key, secret, 'buyer'), { flag: 'wx', mode: 0o400 });
+    const disk = readFileSync(file);
+    const clear = Buffer.from(key.slice(2), 'hex');
+    const safe =
+      disk.length === sealedLength &&
+      !disk.includes(clear) &&
+      !disk.includes(key.slice(2)) &&
+      !disk.includes(secret);
+    clear.fill(0);
+    expect(safe).toBe(true);
+    expect(openKey(disk, secret, 'buyer') === key).toBe(true);
+    expect(() => openKey(disk, randomBytes(32), 'buyer')).toThrow('KEYSTORE_UNAVAILABLE');
+    expect(readdirSync(dir)).toEqual(['sealed.dat']);
+    expect(stdout.mock.calls.length + stderr.mock.calls.length).toBe(0);
+  } finally {
+    stdout.mockRestore();
+    stderr.mockRestore();
+    secret.fill(0);
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 it('authenticates role, format and contents and emits no cleartext in error objects', () => {
   const secret = randomBytes(32),
     key = generatePrivateKey(),
