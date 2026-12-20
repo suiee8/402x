@@ -7,7 +7,7 @@ FROM cgr.dev/chainguard/glibc-dynamic@sha256:b5a44dcc898ff8303843118ace1c0ff7be5
 FROM cgr.dev/chainguard/wolfi-base@sha256:08fde33c72c0d405d41a7176291e445d12572ce9adc8fe494aa0be6e92f826a5 AS assemble
 # Keep the signed package database with the libraries. Only the build stage has apk.
 COPY --from=libraries / /rootfs/
-RUN apk --root /rootfs --keys-dir /etc/apk/keys --repositories-file /etc/apk/repositories \
+RUN apk --root=/rootfs --keys-dir=/etc/apk/keys --repositories-file=/etc/apk/repositories \
     --no-cache --no-scripts add libatomic=16.2.0-r5
 
 FROM scratch AS node-only

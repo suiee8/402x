@@ -11,6 +11,10 @@
 !tsconfig*.json
 !*.md
 !docs/*.md
+!docs/adr/*.md
+!.github/**/*.md
+!.github/*.md
+!infra/ci/*.yaml
 !.github/**/*.yml
 !.github/dependabot.yml
 !apps/**/*.ts

@@ -1,0 +1,59 @@
+name: Static and supply chain review
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  codeql:
+    if: github.event.repository.visibility == 'public'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: javascript-typescript
+          build-mode: none
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c
+        with:
+          upload: never
+          output: ${{ runner.temp }}/analysis
+      - name: Check security alerts locally
+        shell: bash
+        run: |
+          set -euo pipefail
+          jq -se 'length > 0 and all(.[]; all(.runs[]; (.results | length) == 0))' "$RUNNER_TEMP"/analysis/*.sarif
+  scan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: Fetch pinned scanner binaries and test repository rules
+        shell: bash
+        run: bash infra/ci/review.sh
+      - name: Verify isolated role and image restrictions
+        run: |
+          npm ci --ignore-scripts --no-fund
+          npm run build
+          docker build --target runtime -f infra/containers/Dockerfile -t x402-phase1-runtime:local .
+          npm run sandbox:roles
+          node scripts/image-hygiene.mjs
+          "$RUNNER_TEMP/tools/trivy" image --scanners vuln x402-phase1-runtime:local
+          "$RUNNER_TEMP/tools/trivy" image --scanners vuln --severity HIGH,CRITICAL --exit-code 1 x402-phase1-runtime:local
+          npm run security:sbom
+      - name: Test recovery and signed response boundaries with no network
+        run: |
+          docker build -f infra/ci/Dockerfile -t phase1-check:local .
+          npm run redteam:demo
+          docker run --rm --read-only --network none --cap-drop ALL --security-opt no-new-privileges --user 1000:1000 --tmpfs /tmp:rw,nosuid,nodev,size=64m --tmpfs /app/dist:rw,nosuid,nodev,size=16m,uid=1000 phase1-check:local sh -ec 'node node_modules/typescript/bin/tsc -p tsconfig.build.json && node scripts/mutate.mjs && node scripts/chaos.mjs'

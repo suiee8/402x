@@ -1,0 +1,6 @@
+rules:
+  - id: no-planner-capabilities
+    languages: [typescript]
+    severity: ERROR
+    message: Never give the planner or buyer a wallet, shell or payment client.
+    pattern-regex: 'from [''"](?:node:child_process|viem/accounts|[^''"]*/payment-service/[^''"]*)[''"]'

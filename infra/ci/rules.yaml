@@ -1,0 +1,26 @@
+rules:
+  - id: no-dynamic-execution
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: Keep untrusted input out of dynamic evaluation and shell execution.
+    pattern-either:
+      - pattern: eval(...)
+      - pattern: new Function(...)
+      - pattern: child_process.exec(...)
+      - pattern: child_process.execSync(...)
+      - pattern: 'spawn($CMD, $ARGS, {..., shell: true, ...})'
+  - id: no-ambient-tls-bypass
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: Server authentication is mandatory.
+    pattern-either:
+      - pattern: '({..., rejectUnauthorized: false, ...})'
+      - pattern: process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0"
+  - id: no-payment-logging
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: Do not send signatures or wallet material to the terminal.
+    pattern-either:
+      - pattern: console.$METHOD(..., $OBJ.signature, ...)
+      - pattern: console.$METHOD(..., $OBJ.privateKey, ...)
+      - pattern: console.$METHOD(..., process.env.BUYER_PRIVATE_KEY, ...)
