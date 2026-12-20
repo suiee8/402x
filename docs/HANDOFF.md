@@ -1,5 +1,13 @@
 # 402x Phase 1 handoff
 
+## Authorization checks at 9ff8fb9
+
+`npm run verify` passed 512 tests in 36 files, including 20 new cases. The approval regression group passed 35 tests. Both compiled four-worker exercises kept one reservation with zero signatures. The signer tests used disposable fixtures. The installed policy gate returned `POLICY_UNSIGNED`.
+
+Focused Vitest replays compared `3e7aaac` with `9ff8fb9` using instrumented source from the separate full run at `eeb06aa`. Both unmodified controls passed. The typed request and restricted signer tests caught 11 prior survivors and seven previously uncovered mutations across 68 changes. Ledger rechecks and authorization insertion caught 39 prior survivors across 78 changes. All 88 previous kills held. Local evidence is in `artifacts/9ff8fb9655209fcc58fcb9a402e90012724a3df5/guard-replay/`.
+
+Ledger mutation 1406 removes the approval consumption check. In the damaged fixture, transaction-level accounting verification detected the missing marker before the check ran. The test confirmed no authorization and the full reservation remained. Retain both checks for review. The original full run uses older tests and cannot measure these changes.
+
 ## Confirmation and RPC checks at 16608ca
 
 `npm run verify` passed all 492 tests in 36 files, including 18 new operator cases. Both four-worker exercises retained a single reservation without signatures. The compiled signing guard returned `POLICY_UNSIGNED`.
