@@ -1,5 +1,11 @@
 # 402x Phase 1 handoff
 
+## Reviewer report
+
+See [report preparation](../README.md#prepare-a-report-for-an-external-reviewer). The offline gate passed 370 tests in 30 files and both compiled worker exercises. Report generation and verification passed with the code option. Disposable copies with a canary and a synthetic scanner credential were rejected and removed. Keep reports and test captures out of Git. No publication or external delivery is implied.
+
+The local collector uses a networkless SQLite probe only on an idle original desktop-linux installation. It mounts existing paths read-only and never mounts wallet storage or starts application services. No payment, signing or live RPC call was used. Mainnet stays disabled.
+
 ## Shipping binary follow-up
 
 The [15-record review](TEST_RESULTS.md#shipping-binary-review) resolves CVE-2026-95619 for the pinned x86-64 implementation only. Prioritize CVE-2026-125709 because Node imports the file-buffer function. Six GCC records, two glibc records and six independent dispute reviews remain open. Keep the warning, activation block and original annotated tag. Mainnet remains disabled.

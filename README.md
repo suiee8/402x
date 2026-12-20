@@ -6,6 +6,22 @@
 
 A local AI planner can suggest a Mumbai weather report. A deterministic buyer checks the task, validates the x402 v2 offer and accounts for every possible charge. The planner cannot approve, sign or submit a payment. The weather data is a fixed demonstration.
 
+## Prepare a report for an external reviewer
+
+Use a trusted clean checkout with Node 26.15.1, npm 11.21.3, Git and Gitleaks 8.30.1 on PATH. Install and build once with `npm ci --ignore-scripts` and `npm run build`. To refresh test evidence separately, run `npm run report:tests` on a clean checkout. It runs type checking, lint and the offline Vitest suite. Its local evidence expires on a commit change, a dirty tree or a coverage file mismatch.
+
+```sh
+npm run report:generate
+npm run report:generate -- --with-code
+npm run report:verify
+```
+
+The second generation replaces the first and includes reviewed source excerpts. Both forms work offline. The reserved `--online` flag currently enables no lookups. Neither form starts payment services or uses a wallet. The Windows desktop-linux probe requires the pinned Node image already cached, existing stores and idle volumes. It uses read-only bind mounts, no network and an immutable SQLite connection. Do not start services during collection. Missing prerequisites or a failed probe leave ledger evidence uncollected. Never initialize stores for a report.
+
+Use `reports/` only for these outputs. The generator checks the schema, matches Markdown against JSON, checks canaries and runs Gitleaks before publication. A failed scan removes generated outputs. Reviewed prose, dependency data and code ranges are pinned in `scripts/report*.mjs`. After edits, inspect the changes for private data, update the reviewed blob IDs and line ranges, then rerun tests. Never bypass a failed check.
+
+Review every generated file locally, including all numbered parts if present. Check the revision, open evidence gaps, public addresses, transaction links and whether disclosure of financial activity is appropriate. Re-run verification immediately before sending. Use an access-controlled channel with an agreed recipient. Send only `PROJECT_STATE_REPORT.md` (or its numbered parts), `project-state.json` and, if requested, `CODE_EXCERPTS.md`. Never send the checkout, logs, test artifacts, environment files, volumes or wallet material.
+
 ## 60-second quickstart
 
 From the repository root use Node 26.15.1, npm 11.21.3 and OpenSSL. Installation time depends on the registry. With dependencies installed, the dry run uses an in-memory ledger and simulated HTTP and RPC responses. It needs no wallet, configuration, model or Docker daemon.

@@ -1,4 +1,5 @@
 package-lock.json
+reports/
 dist/
 node_modules/
 coverage/

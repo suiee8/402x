@@ -10,6 +10,9 @@
   },
   "packageManager": "npm@11.21.3",
   "scripts": {
+    "report:generate": "node scripts/report.mjs generate",
+    "report:verify": "node scripts/report.mjs verify",
+    "report:tests": "node scripts/report-tests.mjs",
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
     "lint": "eslint . --max-warnings=0",
