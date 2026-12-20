@@ -1,7 +1,8 @@
-import { check, type Task, RESOURCE_ID } from '../shared/index.js';
+import { check, type Task, RESOURCE_ID, positiveAmount } from '../shared/index.js';
 import type { Policy } from '../config/index.js';
 
 export function validTask(task: Task, now: number) {
+  check(positiveAmount.safeParse(task.maxAtomic).success, 'INVALID_TASK_AMOUNT');
   check(task.resourceId === RESOURCE_ID, 'RESOURCE_DENIED');
   check(task.deadline > now && task.deadline <= now + 180, 'TASK_EXPIRED');
 }

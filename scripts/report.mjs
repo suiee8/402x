@@ -55,7 +55,9 @@ function inventory(add, files) {
     visit(tree);
     sizes.push({ file, count, decisions });
     lines.forEach((s, i) => {
-      for (const match of s.matchAll(/\b(TODO|FIXME|HACK)\b/g)) {
+      for (const match of /^scripts\/report[^/]*\.mjs$/.test(file)
+        ? []
+        : s.matchAll(/\b(TODO|FIXME|HACK)\b/g)) {
         if (!findings.has(match[0])) findings.set(match[0], []);
         findings.get(match[0]).push(file + '#L' + (i + 1));
       }

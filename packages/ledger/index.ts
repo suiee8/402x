@@ -383,11 +383,16 @@ export class Ledger {
       ID.parse(challenge);
       const decision = evaluate(p, task, exposure(this.db, now), balance, amount, now);
       const prior = this.state();
+      if (
+        prior &&
+        !['APPROVED', 'EXPIRED', 'CANCELLED', 'DENIED', 'FAILED_BEFORE_SIGNING'].includes(prior)
+      )
+        throw new GuardError('DUPLICATE_PURCHASE');
+      check(
+        !this.db.prepare('SELECT id FROM reservations WHERE settledDay IS NULL').get(),
+        'ACTIVE_RESERVATION',
+      );
       if (prior !== 'APPROVED') {
-        check(
-          !prior || ['EXPIRED', 'CANCELLED', 'DENIED', 'FAILED_BEFORE_SIGNING'].includes(prior),
-          'DUPLICATE_PURCHASE',
-        );
         if (prior) {
           this.db.prepare('DELETE FROM approvals WHERE id=?').run(id);
           this.db
@@ -428,10 +433,6 @@ export class Ledger {
         );
         this.db.prepare('UPDATE approvals SET consumed=1 WHERE id=?').run(id);
       }
-      check(
-        !this.db.prepare('SELECT id FROM reservations WHERE settledDay IS NULL').get(),
-        'ACTIVE_RESERVATION',
-      );
       this.db
         .prepare('INSERT INTO reservations(id,amount,reservedAt) VALUES(?,?,?)')
         .run(id, amount, now);
@@ -452,7 +453,9 @@ export class Ledger {
       .prepare('SELECT * FROM reservations WHERE id=? AND settledDay IS NULL')
       .get(p.purchaseId);
     check(
-      reservation?.amount === Number(p.price) && exposure(this.db, now) <= p.day,
+      typeof reservation?.amount === 'number' &&
+        BigInt(reservation.amount) === p.price &&
+        exposure(this.db, now) <= p.day,
       'RESERVATION_LOST',
     );
     if (p.price > p.threshold) {
@@ -508,7 +511,10 @@ export class Ledger {
       .prepare('SELECT amount,tx,settledDay FROM reservations WHERE id=?')
       .get(this.p.purchaseId);
     check(
-      row?.tx === tx && row.amount === Number(this.p.price) && row.settledDay === utcDay(blockTime),
+      row?.tx === tx &&
+        typeof row.amount === 'number' &&
+        BigInt(row.amount) === this.p.price &&
+        row.settledDay === utcDay(blockTime),
       'ACCOUNTING_MISMATCH',
     );
   }
