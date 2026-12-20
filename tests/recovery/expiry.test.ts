@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest';
+import { ZodError } from 'zod';
 import { purchase } from '../../apps/payment-service/src/service.js';
 import { fakeContext, plan } from '../fixtures/data.js';
 import { generateKeyPairSync, sign } from 'node:crypto';
@@ -15,8 +16,8 @@ const permit = (db: Ledger) => ({
   purchaseId: policy.purchaseId,
   signature: sign(null, Buffer.from(releaseStatement(db)), privateKey).toString('hex'),
 });
-function held(state = 'SIGNING') {
-  const db = new Ledger(':memory:', policy, () => now),
+function held(state = 'SIGNING', clock = () => now) {
+  const db = new Ledger(':memory:', policy, clock),
     t = demoTask(now);
   db.reserve(t, 'f'.repeat(64), 1000n, 3000n);
   db.beginSigning(t, nonce, now + 60, 10n);
@@ -27,6 +28,258 @@ function held(state = 'SIGNING') {
   if (state === 'RECONCILIATION_REQUIRED') db.needsReview();
   return db;
 }
+
+// Exercise the ledger's final checks independently of operator and RPC validation.
+const operator = 'a'.repeat(64);
+const approval = 'b'.repeat(64);
+const proof = { used: false, number: 10n, hash: tx, timestamp: BigInt(now + 181) };
+
+it('rejects stale claims without spending the release rate limit', () => {
+  const db = held();
+  try {
+    const prior = db.integrity();
+    expect(() => db.releasedApproval()).toThrow('STALE_RELEASE');
+    expect(() => db.claimRelease(tx, prior.head)).toThrow('STALE_RELEASE');
+    expect(() => db.claimRelease(nonce, 'c'.repeat(64))).toThrow('STALE_RELEASE');
+    expect(db.integrity()).toEqual(prior);
+    const claim = db.claimRelease(nonce, prior.head);
+    expect(claim).toEqual({ head: db.integrity().head, approvedHead: prior.head });
+    expect(claim.head).not.toBe(prior.head);
+    expect(db.log().at(-1)).toMatchObject({ event: 'RELEASE_CHECK', state: 'SIGNING' });
+  } finally {
+    db.close();
+  }
+});
+
+it('refuses release checks before signing or after unsigned cancellation', () => {
+  const db = new Ledger(':memory:', policy, () => now);
+  try {
+    const claim = () => db.claimRelease(nonce, db.integrity().head);
+    expect(claim).toThrow('STALE_RELEASE');
+    db.reserve(demoTask(now), approval, 1000n, 3000n);
+    expect(claim).toThrow('STALE_RELEASE');
+    db.cancel();
+    expect(claim).toThrow('STALE_RELEASE');
+    expect(db.log()).not.toContainEqual(expect.objectContaining({ event: 'RELEASE_CHECK' }));
+  } finally {
+    db.close();
+  }
+});
+
+it('blocks subsequent writes after the clock moves behind the last release check', () => {
+  let time = now;
+  const db = held('SIGNED', () => time);
+  try {
+    const first = db.integrity().head;
+    time += 10;
+    const claim = db.claimRelease(nonce, first);
+    time -= 1;
+    expect(() => db.claimRelease(nonce, claim.head)).toThrow('CLOCK_ROLLBACK');
+    time = now + 70;
+    expect(() => db.claimRelease(nonce, claim.head)).toThrow('CLOCK_ROLLBACK');
+    expect(db.integrity().head).toBe(claim.head);
+    expect(db.status().exposure).toBe('1000');
+  } finally {
+    db.close();
+  }
+});
+
+it('allows a second release check at exactly sixty seconds', () => {
+  let time = now;
+  const db = held('SIGNED', () => time);
+  try {
+    const claim = db.claimRelease(nonce, db.integrity().head);
+    time += 59;
+    expect(() => db.claimRelease(nonce, claim.head)).toThrow('RELEASE_RATE_LIMIT');
+    expect(db.integrity().head).toBe(claim.head);
+    time++;
+    const next = db.claimRelease(nonce, claim.head);
+    expect(next.approvedHead).toBe(claim.head);
+    expect(next.head).not.toBe(claim.head);
+    expect(db.status()).toMatchObject({ state: 'SIGNED', unresolved: true, exposure: '1000' });
+  } finally {
+    db.close();
+  }
+});
+
+it('rejects each changed release binding and preserves the hold and audit head', () => {
+  const db = held('SETTLEMENT_PENDING');
+  try {
+    const claim = db.claimRelease(nonce, db.integrity().head);
+    const audit = db.integrity();
+    const auth = db.authorization();
+    const input = { id: policy.purchaseId, nonce, operator, proof, claim };
+    const attempt = (patch: Partial<typeof input>) => {
+      const args = { ...input, ...patch };
+      return db.releaseExpired(
+        args.id,
+        args.nonce,
+        args.operator,
+        args.proof,
+        args.claim,
+        approval,
+      );
+    };
+    for (const [patch, code] of [
+      [{ id: 'c'.repeat(64) }, 'INVALID_RELEASE'],
+      [{ operator: 'invalid' }, 'INVALID_RELEASE'],
+      [{ claim: { ...claim, head: claim.approvedHead } }, 'STALE_RELEASE'],
+      [{ claim: { ...claim, approvedHead: claim.head } }, 'STALE_RELEASE'],
+      [{ nonce: tx }, 'RELEASE_PROOF_CHANGED'],
+      [{ proof: { ...proof, used: true } }, 'RELEASE_PROOF_CHANGED'],
+      [{ proof: { ...proof, number: 9n } }, 'RELEASE_PROOF_CHANGED'],
+      [{ proof: { ...proof, timestamp: BigInt(now + 180) } }, 'RELEASE_PROOF_CHANGED'],
+      [{ proof: { ...proof, hash: numberToHex(0, { size: 32 }) } }, 'RELEASE_PROOF_CHANGED'],
+    ] as const) {
+      expect(() => attempt(patch)).toThrow(expect.objectContaining({ code }));
+      expect(db.integrity()).toEqual(audit);
+      expect(db.authorization()).toEqual(auth);
+      expect(db.status()).toMatchObject({
+        state: 'SETTLEMENT_PENDING',
+        exposure: '1000',
+        unresolved: true,
+      });
+    }
+  } finally {
+    db.close();
+  }
+});
+
+it('rejects an unrelated audit event even if both supplied hashes match it', () => {
+  const db = held();
+  try {
+    const approvedHead = db.integrity().head;
+    db.stop();
+    const claim = { approvedHead, head: db.integrity().head };
+    expect(() =>
+      db.releaseExpired(policy.purchaseId, nonce, operator, proof, claim, approval),
+    ).toThrow('STALE_RELEASE');
+    expect(db.integrity().head).toBe(claim.head);
+    expect(db.status()).toMatchObject({ halted: true, unresolved: true, exposure: '1000' });
+  } finally {
+    db.close();
+  }
+});
+
+it('requires a releasable state even when the latest audit event is a release check', () => {
+  const db = new Ledger(':memory:', policy, () => now);
+  try {
+    const task = demoTask(now);
+    db.reserve(task, approval, 1000n, 3000n);
+    const approvedHead = db.integrity().head;
+    db.record('RELEASE_CHECK', task);
+    const claim = { approvedHead, head: db.integrity().head };
+    expect(() =>
+      db.releaseExpired(policy.purchaseId, nonce, operator, proof, claim, approval),
+    ).toThrow('INVALID_TRANSITION');
+    expect(db.status()).toMatchObject({ state: 'RESERVED', exposure: '1000' });
+    expect(db.integrity().head).toBe(claim.head);
+  } finally {
+    db.close();
+  }
+});
+
+it('checks the reservation amount again after the proof was requested', () => {
+  const current = { ...policy };
+  const db = new Ledger(':memory:', current, () => now);
+  try {
+    const task = demoTask(now);
+    db.reserve(task, approval, 1000n, 3000n);
+    db.beginSigning(task, nonce, now + 60, 10n);
+    const claim = db.claimRelease(nonce, db.integrity().head);
+    current.price += 1n;
+    expect(() =>
+      db.releaseExpired(policy.purchaseId, nonce, operator, proof, claim, approval),
+    ).toThrow('RESERVATION_LOST');
+    expect(db.status()).toMatchObject({ state: 'SIGNING', exposure: '1000' });
+    expect(db.integrity().head).toBe(claim.head);
+  } finally {
+    db.close();
+  }
+});
+
+it('rolls back the release if the approval digest fails audit validation', () => {
+  const db = held('SETTLEMENT_PENDING');
+  try {
+    const claim = db.claimRelease(nonce, db.integrity().head);
+    const before = db.authorization();
+    expect(() =>
+      db.releaseExpired(policy.purchaseId, nonce, operator, proof, claim, 'malformed'),
+    ).toThrow(ZodError);
+    expect(db.integrity().head).toBe(claim.head);
+    expect(db.status()).toMatchObject({
+      state: 'SETTLEMENT_PENDING',
+      exposure: '1000',
+      unresolved: true,
+    });
+    expect(db.authorization()).toEqual(before);
+  } finally {
+    db.close();
+  }
+});
+
+it('commits the exact settlement hint and proof once and retires approval on retry', () => {
+  const db = held('SETTLEMENT_PENDING');
+  try {
+    const claim = db.claimRelease(nonce, db.integrity().head);
+    const commit = () =>
+      db.releaseExpired(policy.purchaseId, nonce, operator, proof, claim, approval);
+    expect(commit()).toBe(true);
+    const audit = db.integrity();
+    expect(db.log().at(-1)).toMatchObject({
+      event: 'RELEASED_UNSETTLED',
+      remainingAtomic: policy.day.toString(),
+      verified: false,
+      release: {
+        nonce,
+        expiry: now + 60,
+        prior: 'SETTLEMENT_PENDING',
+        sent: true,
+        amount: '1000',
+        operator,
+        approval,
+        approvedHead: claim.approvedHead,
+        startBlock: '10',
+        hint: tx,
+        unused: true,
+        witnesses: ['rpc', 'witness'],
+        hash: tx,
+        block: '10',
+        timestamp: String(now + 181),
+      },
+    });
+    expect(db.releasedApproval()).toBe(approval);
+    expect(commit()).toBe(false);
+    expect(db.integrity()).toEqual(audit);
+    const retry = demoTask(now);
+    db.start(retry);
+    expect(db.state()).toBe('RELEASED_UNSETTLED');
+    db.reserve(retry, approval, 1000n, 3000n);
+    expect(() => db.releasedApproval()).toThrow('STALE_RELEASE');
+  } finally {
+    db.close();
+  }
+});
+
+it('keeps a signed attempt unsent for a wrong nonce and at the six-second cutoff', () => {
+  let time = now;
+  const db = new Ledger(':memory:', policy, () => time);
+  const task = demoTask(now);
+  try {
+    db.reserve(task, approval, 1000n, 3000n);
+    db.beginSigning(task, nonce, now + 60, 10n);
+    db.signed();
+    const audit = db.integrity();
+    expect(() => db.submitting(task, tx)).toThrow('DUPLICATE_SUBMISSION');
+    time += 54;
+    expect(() => db.submitting(task, nonce)).toThrow('DUPLICATE_SUBMISSION');
+    expect(db.integrity()).toEqual(audit);
+    expect(db.authorization().sent).toBe(false);
+    expect(db.state()).toBe('SIGNED');
+  } finally {
+    db.close();
+  }
+});
 type Read = { route: string; method: string; params: unknown[] };
 function chain(fault = '', base = now, reads: Read[] = []) {
   const finalizedTime = base + 181;
