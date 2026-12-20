@@ -1,10 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { z } from 'zod';
 import { policyStatement, detached } from '../dist/packages/config/attestation.js';
+import { parseJson } from '../dist/packages/shared/index.js';
 try {
   const bundle = z
     .strictObject({ publicKey: z.string(), signature: z.string() })
-    .parse(JSON.parse(readFileSync(process.argv[2], 'utf8')));
+    .parse(parseJson(readFileSync(process.argv[2], 'utf8'), 8192));
   const message = policyStatement(
     readFileSync('config/policy.testnet.json'),
     readFileSync('config/resources.testnet.json'),

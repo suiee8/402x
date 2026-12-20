@@ -25,7 +25,8 @@ it('reports every item, ignores stale reviews and refuses self-approved checkbox
   const text = readFileSync('docs/MAINNET_CHECKLIST.md', 'utf8');
   const commit = '0'.repeat(40),
     list = gates(text, commit, { commit, items: [] }, []);
-  expect(list).toHaveLength(16);
+  expect(list).toHaveLength(17);
+  expect(list.filter((g) => g.item?.includes('RELEASED_UNSETTLED'))).toHaveLength(1);
   expect(list.every((row) => row.status === 'BLOCKED')).toBe(true);
   const gate = list[0]?.id ?? '';
   const data = {

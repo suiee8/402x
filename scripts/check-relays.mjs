@@ -47,4 +47,4 @@ for (const role of ['rpc', 'witness', 'facilitator']) {
     docker('rm', '--force', id);
   }
 }
-console.log('Both isolated relays exited cleanly on SIGTERM.');
+console.log('All three isolated relays exited cleanly on SIGTERM.');

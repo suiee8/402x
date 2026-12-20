@@ -28,6 +28,8 @@ The [Phase 1 evidence](TEST_RESULTS.md) covers a single Base Sepolia purchase an
 
 ### Financial controls
 
+- [ ] Independently review RELEASED_UNSETTLED. Reproduce typed operator authentication and throttling during halt, both finalized RPC proofs after validBefore plus 120 seconds, disagreement and used-nonce handling, atomic audit recovery and one submission per linked retry with a fresh nonce.
+
 - [ ] Confirm endpoint, per-request, task, UTC daily and concurrent limits, restart behavior and carryover of unresolved exposure.
 - [ ] Verify human thresholds, expiry, single-use approval, replay rejection and prevention of concurrent overspend.
 

@@ -23,20 +23,27 @@ export async function release(
   input: unknown,
   key = trust().operator,
 ) {
-  const req = z.strictObject({ purchaseId: ID, signature: z.string() }).parse(input);
+  const req = z
+    .strictObject({ purchaseId: ID, signature: z.string().regex(/^[0-9a-f]{128}$/) })
+    .parse(input);
   const status = db.status();
   check(req.purchaseId === status.purchaseId && key, 'OPERATOR_REQUIRED');
-  if (status.state === 'RELEASED_UNSETTLED') return status;
+  const approval = sha256(JSON.stringify([key, req.purchaseId, req.signature]));
+  if (status.state === 'RELEASED_UNSETTLED') {
+    check(db.releasedApproval() === approval, 'INVALID_ATTESTATION');
+    return status;
+  }
   const a = db.authorization();
   const head = db.integrity().head;
   const statement = releaseStatement(db);
   detached(key, statement, req.signature);
-  db.claimRelease(a.nonce, head);
+  const claim = db.claimRelease(a.nonce, head);
   try {
     const proof = await chain.expiryProof(a.nonce, a.expiry, a.startBlock);
-    db.releaseExpired(status.purchaseId, a.nonce, sha256(key), proof);
+    db.releaseExpired(status.purchaseId, a.nonce, sha256(key), proof, claim, approval);
   } catch (error) {
     if (reason(error) !== 'NONCE_USED') throw error;
+    check(db.integrity().head === claim.head, 'STALE_RELEASE');
     return await reconcile(db, chain);
   }
   return db.status();

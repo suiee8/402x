@@ -228,6 +228,21 @@ export function prepareBuyer(mode: Policy['mode'], control: BuyerControl, warm: 
   return { previous: active?.task, cachedTx: next.tx };
 }
 
+export async function confirmRelease(
+  id: string,
+  input: NodeJS.ReadableStream & { isTTY?: boolean },
+  output: NodeJS.WritableStream & { isTTY?: boolean },
+) {
+  check(input.isTTY && output.isTTY, 'TERMINAL_REQUIRED');
+  const terminal = createInterface({ input, output });
+  try {
+    const typed = await terminal.question('Type the entire purchase ID to check for release: ');
+    check(typed === id, 'CONFIRMATION_REQUIRED');
+    return typed;
+  } finally {
+    terminal.close();
+  }
+}
 export async function runOperator(
   [op, argument] = process.argv.slice(2),
   content = raw(),
@@ -284,20 +299,14 @@ export async function runOperator(
     });
     return output({ anchored: true, events: record.checkpoint.events });
   }
-  if (op === 'release-statement') return output(control(op));
+  if (op === 'release-statement') return output(run('release', app, op));
   if (op === 'release-expired') {
-    check(process.stdin.isTTY && process.stdout.isTTY, 'TERMINAL_REQUIRED');
-    const terminal = createInterface({ input: process.stdin, output: process.stdout });
-    try {
-      const purchaseId = await terminal.question(
-        'Type the entire purchase ID to check for release: ',
-      );
-      check(purchaseId === p.purchaseId, 'CONFIRMATION_REQUIRED');
-      const signature = readFileSync('artifacts/release-approval.sig', 'utf8').trim();
-      return output(control(op, { purchaseId, signature }));
-    } finally {
-      terminal.close();
-    }
+    const purchaseId = await confirmRelease(p.purchaseId, process.stdin, process.stdout);
+    const signature = z
+      .string()
+      .regex(/^[0-9a-f]{128}$/)
+      .parse(readFileSync('artifacts/release-approval.sig', 'utf8').trim());
+    return output(run('release', app, op, { purchaseId, signature }));
   }
   if (op === 'config') {
     output({

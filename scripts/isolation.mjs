@@ -53,6 +53,7 @@ for (const name of ['vault', 'unlock', 'ledger', 'seller-db', 'tls', 'trust', 'm
 }
 const mounts = {
   ops: ['ledger:/state'],
+  release: ['ledger:/state', 'rpc:/rpc:ro', 'witness:/witness:ro', 'trust:/trust:ro'],
   inspector: [
     'ledger:/state',
     'rpc:/rpc:ro',
@@ -84,6 +85,7 @@ const mounts = {
 };
 assert.deepEqual(Object.keys(services).sort(), Object.keys(mounts).sort());
 for (const [name, spec] of Object.entries(services)) {
+  assert.equal(spec.environment?.X402_RELEASE_OPERATOR, name === 'release' ? '1' : undefined);
   if (name !== 'ollama') checkRuntimeEnvironment(spec);
   assert.equal(spec.user, '65532:65532');
   assert.equal(spec.read_only, true);

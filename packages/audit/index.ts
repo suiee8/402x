@@ -101,6 +101,12 @@ export function append(
     sent: boolean;
     amount: string;
     operator: string;
+    approval: string;
+    approvedHead: string;
+    startBlock: string;
+    hint: string | null;
+    unused: true;
+    witnesses: ['rpc', 'witness'];
   },
   predecessor?: string,
 ) {

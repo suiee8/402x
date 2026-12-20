@@ -1,7 +1,7 @@
 import { createPublicKey, verify } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { z } from 'zod';
-import { check, sha256 } from '../shared/index.js';
+import { check, sha256, parseJson, utf8 } from '../shared/index.js';
 
 export function detached(publicKey: string, message: string, signature: string) {
   check(
@@ -28,19 +28,18 @@ export function trust() {
       operator: z.string().nullable(),
       anchor: z.string().nullable(),
     })
-    .parse(JSON.parse(readFileSync('config/verification.testnet.json', 'utf8')));
+    .parse(parseJson(readFileSync('config/verification.testnet.json', 'utf8'), 8192));
 }
 export function policyGuard() {
   const { policy, signature } = trust();
   check(policy && signature, 'POLICY_UNSIGNED');
   const validate = () => {
-    const statement = policyStatement(
-      readFileSync('config/policy.testnet.json'),
-      readFileSync('config/resources.testnet.json'),
-    );
-    detached(policy, statement, signature);
+    const rules = readFileSync('config/policy.testnet.json');
+    const resources = readFileSync('config/resources.testnet.json');
+    detached(policy, policyStatement(rules, resources), signature);
+    return { rules: parseJson(utf8(rules)), resources: parseJson(utf8(resources)) };
   };
-  validate();
+  const source = validate();
   let suspended = false;
   const timer = setInterval(() => {
     try {
@@ -51,6 +50,7 @@ export function policyGuard() {
   }, 1000);
   timer.unref();
   return {
+    source,
     check: () => {
       check(!suspended, 'POLICY_SUSPENDED');
       validate();

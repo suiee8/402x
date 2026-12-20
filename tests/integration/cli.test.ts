@@ -89,6 +89,7 @@ it.each([
   ['audit:alerts', 'ops/alerts'],
   ['audit:log', 'ops/log'],
   ['payments:reconcile', 'inspector/reconcile'],
+  ['payments:release-statement', 'release/release-statement'],
   ['payments:verify', 'inspector/audit-payment'],
 ])('routes %s without a signing role', async (name, role) => {
   await invoke(name);

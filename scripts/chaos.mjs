@@ -31,6 +31,7 @@ const policy = config({
 const phases = [
   'BEFORE_RELEASE_CHECK',
   'BEFORE_RELEASE_WRITE',
+  'DURING_RELEASE_WRITE',
   'AFTER_RELEASE_WRITE',
   'CREATED',
   'CHALLENGE_VALIDATED',
@@ -69,6 +70,8 @@ if (phase) {
   };
   const exec = db.db.exec.bind(db.db);
   db.db.exec = (sql) => {
+    if (phase === 'DURING_RELEASE_WRITE' && sql === 'COMMIT' && db.state() === 'RELEASED_UNSETTLED')
+      crash();
     const result = exec(sql);
     if (sql === 'COMMIT' && db.state() === phase) crash();
     return result;
@@ -86,10 +89,10 @@ if (phase) {
   db.beginSigning(task, nonce, now + 60, 1n);
   if (phase.includes('RELEASE_')) {
     if (phase === 'BEFORE_RELEASE_CHECK') crash();
-    db.claimRelease(nonce, db.integrity().head);
+    const claim = db.claimRelease(nonce, db.integrity().head);
     const proof = { used: false, number: 22n, hash: tx, timestamp: BigInt(now + 181) };
     if (phase === 'BEFORE_RELEASE_WRITE') crash();
-    db.releaseExpired(policy.purchaseId, nonce, 'd'.repeat(64), proof);
+    db.releaseExpired(policy.purchaseId, nonce, 'd'.repeat(64), proof, claim, 'c'.repeat(64));
     crash();
   }
   db.signed();
@@ -124,7 +127,7 @@ if (phase) {
         const expected =
           point === 'AFTER_RELEASE_WRITE'
             ? 'RELEASED_UNSETTLED'
-            : point.startsWith('BEFORE_RELEASE_')
+            : point.includes('RELEASE_')
               ? 'SIGNING'
               : ['CREATED', 'CHALLENGE_VALIDATED'].includes(point)
                 ? null

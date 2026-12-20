@@ -180,25 +180,28 @@ export class BaseReader implements ChainReader {
     this.p = p;
     this.clock = clock;
   }
-  private async rpc(method: ReadMethod, ...params: unknown[]) {
+  private async once(method: ReadMethod, ...params: unknown[]) {
     const id = ++this.id;
     const read = () => this.net('rpc', { payload: { jsonrpc: '2.0', id, method, params } });
     // Only the keyless reader may reconnect once after a stalled TLS handshake.
-    const r = await read().catch((error: unknown) => {
-      if (
-        this.p.mode === 'dry-run' &&
-        error instanceof GuardError &&
-        error.code === 'CONNECT_TIMEOUT'
-      )
-        return read();
-      throw error;
-    });
+    const r = await read();
     check(r.status === 200, 'RPC_FAILURE');
     const envelope = z
       .strictObject({ jsonrpc: z.literal('2.0'), id: z.literal(id), result: z.unknown() })
       .parse(parseJson(r.body, 262144));
     check(envelope.result !== undefined, 'MISSING_RPC_RESULT');
     return envelope.result;
+  }
+  private async rpc(method: ReadMethod, ...params: unknown[]) {
+    return this.once(method, ...params).catch((error: unknown) => {
+      if (
+        this.p.mode === 'dry-run' &&
+        error instanceof GuardError &&
+        error.code === 'CONNECT_TIMEOUT'
+      )
+        return this.once(method, ...params);
+      throw error;
+    });
   }
   private async chain() {
     check(quantity.parse(await this.rpc('eth_chainId')) === BigInt(CHAIN), 'WRONG_CHAIN');
@@ -247,17 +250,19 @@ export class BaseReader implements ChainReader {
     return (await this.proof(tx, nonce, start)).timestamp;
   }
   async finalizedNonce(nonce: Hex) {
-    await this.chain();
-    const tip = await this.latest();
-    const finalized = block.parse(await this.rpc('eth_getBlockByNumber', 'finalized', false));
+    // A release observation must fail on the first transport error, even in dry-run mode.
+    check(quantity.parse(await this.once('eth_chainId')) === BigInt(CHAIN), 'WRONG_CHAIN');
+    const tip = block.parse(await this.once('eth_getBlockByNumber', 'latest', false));
+    check(Math.abs(this.clock() - Number(tip.timestamp)) <= 30, 'STALE_CHAIN');
+    const finalized = block.parse(await this.once('eth_getBlockByNumber', 'finalized', false));
     check(
-      finalized.number <= tip.number &&
-        finalized.timestamp <= tip.timestamp &&
+      finalized.number < tip.number &&
+        finalized.timestamp < tip.timestamp &&
         tip.timestamp - finalized.timestamp <= 1800n &&
         BigInt(finalized.hash) !== 0n,
       'FINALITY_LAG',
     );
-    const bytes = await this.rpc(
+    const bytes = await this.once(
       'eth_call',
       {
         to: TOKEN,
@@ -375,8 +380,8 @@ export class QuorumReader extends BaseReader {
       this.finalizedNonce(nonce),
       this.witness.finalizedNonce(nonce),
     ]);
-    check(!a.used && !b.used, 'NONCE_USED');
     check(isDeepStrictEqual(a, b), 'RPC_DISAGREEMENT');
+    check(!a.used, 'NONCE_USED');
     check(a.number >= start && a.timestamp > BigInt(expiry) + 120n, 'EXPIRY_NOT_FINAL');
     return a;
   }

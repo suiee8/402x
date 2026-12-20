@@ -34,6 +34,7 @@ COPY --from=deps --chown=65532:65532 /empty /seller-state
 COPY --from=deps --chown=65532:65532 /empty /tls
 COPY --from=deps --chown=65532:65532 /empty /trust
 COPY --from=deps --chown=65532:65532 /empty /rpc
+COPY --from=deps --chown=65532:65532 /empty /witness
 COPY --from=deps --chown=65532:65532 /empty /facilitator
 COPY --from=deps --chown=65532:65532 /empty /seller
 

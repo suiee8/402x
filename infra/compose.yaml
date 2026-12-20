@@ -124,6 +124,14 @@ services:
     environment: *public
     network_mode: none
     volumes: [ledger:/state, rpc:/rpc:ro, witness:/witness:ro, trust:/trust:ro, seller:/seller:ro]
+  release:
+    <<: *image
+    profiles: [cli]
+    environment:
+      <<: *public
+      X402_RELEASE_OPERATOR: '1'
+    network_mode: none
+    volumes: [ledger:/state, rpc:/rpc:ro, witness:/witness:ro, trust:/trust:ro]
   payment:
     <<: *image
     profiles: [cli]

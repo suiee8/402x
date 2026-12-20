@@ -325,6 +325,14 @@ export class Ledger {
     });
   }
   private checkDiscovery(task: Task) {
+    check(
+      !this.db
+        .prepare(
+          "SELECT 1 FROM audit WHERE json_extract(body,'$.event')='RELEASED_UNSETTLED' AND json_extract(body,'$.taskId')=?",
+        )
+        .get(task.taskId),
+      'ATTEMPT_RETIRED',
+    );
     // A stop and a subsequent resume may both happen during a single network
     // read. The current halt flag alone cannot distinguish that stale task.
     const interrupted = this.db
@@ -520,8 +528,16 @@ export class Ledger {
       .get(this.p.purchaseId);
     return typeof row?.hash === 'string' ? row.hash : undefined;
   }
+  releasedApproval() {
+    const last = this.lastRelease();
+    check(last && this.state() === 'RELEASED_UNSETTLED', 'STALE_RELEASE');
+    const row = this.db
+      .prepare("SELECT json_extract(body,'$.release.approval') AS approval FROM audit WHERE hash=?")
+      .get(last);
+    return ID.parse(row?.approval);
+  }
   claimRelease(nonce: string, head: string) {
-    this.transaction(() => {
+    return this.transaction(() => {
       const now = this.time(),
         s = this.state();
       check(
@@ -531,13 +547,17 @@ export class Ledger {
           this.integrity().head === head,
         'STALE_RELEASE',
       );
+      const last = this.control().lastTime;
+      check(typeof last === 'number' && now >= last, 'CLOCK_ROLLBACK');
       const recent = this.db
         .prepare(
           "SELECT count(*) n FROM audit WHERE json_extract(body,'$.event')='RELEASE_CHECK' AND unixepoch(json_extract(body,'$.time'))>?",
         )
         .get(now - 60);
       check(recent?.n === 0, 'RELEASE_RATE_LIMIT');
+      this.db.prepare('UPDATE control SET lastTime=? WHERE id=1').run(now);
       append(this.db, this.p, now, 'RELEASE_CHECK', this.task().taskId);
+      return { head: this.integrity().head, approvedHead: head };
     });
   }
   releaseExpired(
@@ -545,17 +565,30 @@ export class Ledger {
     nonce: string,
     operator: string,
     proof: { used: boolean; number: bigint; hash: string; timestamp: bigint },
+    claim: { head: string; approvedHead: string },
+    approval: string,
   ) {
     return this.transaction(() => {
       check(id === this.p.purchaseId && ID.safeParse(operator).success, 'INVALID_RELEASE');
       const prior = this.state();
       if (prior === 'RELEASED_UNSETTLED') return false;
+      const latest = this.db
+        .prepare(
+          "SELECT hash, prev, json_extract(body,'$.event') AS event FROM audit ORDER BY seq DESC LIMIT 1",
+        )
+        .get();
+      check(
+        latest?.hash === claim.head &&
+          latest.prev === claim.approvedHead &&
+          latest.event === 'RELEASE_CHECK',
+        'STALE_RELEASE',
+      );
       check(prior && allowedTransition(prior, 'RELEASED_UNSETTLED'), 'INVALID_TRANSITION');
       const a = this.authorization(),
         t = this.task();
       check(
         a.nonce === nonce &&
-          !proof.used &&
+          proof.used === false &&
           proof.number >= a.startBlock &&
           proof.timestamp > BigInt(a.expiry) + 120n &&
           BigInt(hash32.parse(proof.hash)) > 0n,
@@ -577,6 +610,12 @@ export class Ledger {
         sent: a.sent,
         amount: String(row.amount),
         operator,
+        approval: ID.parse(approval),
+        approvedHead: claim.approvedHead,
+        startBlock: String(a.startBlock),
+        hint: a.hint,
+        unused: true,
+        witnesses: ['rpc', 'witness'],
         hash: proof.hash,
         block: String(proof.number),
         timestamp: String(proof.timestamp),

@@ -36,15 +36,19 @@ const request = z.strictObject({ task: taskSchema, plan: z.unknown() });
 export async function main(input: () => unknown = readInput) {
   process.umask(0o077);
   requireIsolation();
+  const isRelease = ['release-statement', 'release-expired'].includes(process.argv[2] ?? '');
+  check(isRelease === (process.env.X402_RELEASE_OPERATOR === '1'), 'OPERATOR_ROLE_REQUIRED');
   const guard = ['buy', 'e2e'].includes(process.argv[2] ?? '') ? policyGuard() : undefined;
   try {
-    const p = config(environment());
+    const p = config(environment(), guard?.source);
     const db = new Ledger(
       '/state/ledger.sqlite',
       p,
       nowSec,
       false,
-      ['dashboard', 'anchor-verify', 'anchor-head'].includes(process.argv[2] ?? ''),
+      ['dashboard', 'anchor-verify', 'anchor-head', 'release-statement'].includes(
+        process.argv[2] ?? '',
+      ),
     );
     try {
       return await dispatch(process.argv[2], db, p, input, transport, guard?.check);
@@ -108,7 +112,10 @@ export async function dispatch(
       tx = hash32.parse(db.status().tx);
     const events = db
       .log()
-      .map((row) => z.object({ event: z.string(), transaction: hash32.nullable() }).parse(row));
+      .map((row) =>
+        z.object({ purchaseId: ID, event: z.string(), transaction: hash32.nullable() }).parse(row),
+      )
+      .filter((e) => e.purchaseId === p.purchaseId);
     const lifecycle = events
       .slice(events.map((e) => e.event).lastIndexOf('RELEASED_UNSETTLED') + 1)
       .filter((e) => ['SIGNED', 'SUBMITTING', 'SETTLED'].includes(e.event));

@@ -3,7 +3,29 @@ import { expect, it } from 'vitest';
 import { config, TOKEN } from '../../packages/config/index.js';
 import { Ledger } from '../../packages/ledger/index.js';
 import { ENDPOINT, nowSec, RESOURCE_ID } from '../../packages/shared/index.js';
-import { confirmControl } from '../../scripts/operator.js';
+import { confirmControl, confirmRelease } from '../../scripts/operator.js';
+
+it('requires a terminal and the full exact release ID', async () => {
+  const input = Object.assign(new PassThrough(), { isTTY: true });
+  const output = Object.assign(new PassThrough(), { isTTY: true });
+  try {
+    await expect(confirmRelease(manual.purchaseId, new PassThrough(), output)).rejects.toThrow(
+      'TERMINAL_REQUIRED',
+    );
+    await expect(confirmRelease(manual.purchaseId, input, new PassThrough())).rejects.toThrow(
+      'TERMINAL_REQUIRED',
+    );
+    const wrong = confirmRelease(manual.purchaseId, input, output);
+    input.write(manual.purchaseId.slice(0, 12) + '\n');
+    await expect(wrong).rejects.toThrow('CONFIRMATION_REQUIRED');
+    const ok = confirmRelease(manual.purchaseId, input, output);
+    input.write(manual.purchaseId + '\n');
+    await expect(ok).resolves.toBe(manual.purchaseId);
+  } finally {
+    input.destroy();
+    output.destroy();
+  }
+});
 import { demoTask, env } from '../fixtures/data.js';
 
 const manual = config({ ...env, APPROVAL_ABOVE_ATOMIC: '0' });
