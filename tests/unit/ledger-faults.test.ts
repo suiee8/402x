@@ -1,5 +1,5 @@
 import { DatabaseSync, StatementSync, type SQLOutputValue } from 'node:sqlite';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -10,6 +10,16 @@ import { demoTask, nonce, policy, tx } from '../fixtures/data.js';
 const now = 1700000000;
 const task = demoTask(now);
 const digest = 'b'.repeat(64);
+vi.mock(import('node:fs'), async (original) => {
+  const fs = await original();
+  return { ...fs, existsSync: vi.fn(fs.existsSync) };
+});
+
+it('treats the SQLite memory sentinel independently of filesystem state', () => {
+  vi.mocked(existsSync).mockClear();
+  open();
+  expect(existsSync).not.toHaveBeenCalledWith(':memory:');
+});
 type Row = Record<string, SQLOutputValue>;
 
 // Replace one result at the driver boundary. All writes, transactions and audit
@@ -51,6 +61,32 @@ function open(approval = false) {
 afterEach(() => {
   ledger?.close();
   ledger = undefined;
+});
+
+it('skips the hash lookup for a checkpoint beyond the verified head', () => {
+  const db = open();
+  const prepare = vi.spyOn(DatabaseSync.prototype, 'prepare');
+  try {
+    expect(db.auditAt(2)).toBeUndefined();
+    expect(prepare).not.toHaveBeenCalledWith('SELECT hash FROM audit WHERE seq=?');
+    expect(db.auditAt(1)).toMatch(/^[0-9a-f]{64}$/);
+    expect(prepare).toHaveBeenCalledWith('SELECT hash FROM audit WHERE seq=?');
+  } finally {
+    prepare.mockRestore();
+  }
+});
+
+it('does not issue cleanup deletes when reserving a new purchase', () => {
+  const db = open();
+  const prepare = vi.spyOn(DatabaseSync.prototype, 'prepare');
+  try {
+    expect(db.reserve(task, digest, 1000n, 2000n)).toBe(true);
+    expect(prepare).not.toHaveBeenCalledWith(
+      expect.stringMatching(/DELETE FROM (approvals|purchases)/i),
+    );
+  } finally {
+    prepare.mockRestore();
+  }
 });
 
 it('holds the writer lock before evaluating the clock and allows other readers', () => {

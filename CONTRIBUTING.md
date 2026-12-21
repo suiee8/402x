@@ -47,7 +47,7 @@ npm run report:verify
 
 Test evidence expires if the commit changes, the checkout becomes dirty or coverage no longer matches. [Scanner captures](docs/RELEASE_RECOVERY.md#local-release-evidence) must also match the checkout. Missing evidence stays marked as missing.
 
-The optional `npm run report:generate -- --with-code` replaces the previous report. **Code excerpts are pending review.** The signer, ledger and network have changed since the source pins in [the excerpt collector](scripts/report-sources.mjs) were reviewed. Verify the exact source ranges and review them for private data before refreshing any pins. Never bypass a failed check.
+The optional `npm run report:generate -- --with-code` replaces the previous report. The [excerpt collector](scripts/report-sources.mjs) pins the entire source file for each excerpt. After any source change, verify the exact line ranges and review them for private data before refreshing the pins. Never bypass a failed check.
 
 Without the skip variable, the Windows desktop-linux probe requires the cached pinned image, existing stores and idle volumes. It uses read-only mounts, no network and immutable SQLite access. Keep services stopped throughout collection. Never initialize stores to obtain report evidence.
 

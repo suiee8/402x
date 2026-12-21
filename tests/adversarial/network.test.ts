@@ -15,6 +15,13 @@ import {
 } from '../../packages/network/index.js';
 import { ENDPOINT } from '../../packages/shared/index.js';
 
+it('rejects empty DNS answers before attempting address selection', () => {
+  const answers: string[] = [];
+  const find = vi.spyOn(answers, 'find');
+  expect(() => safeAddress(answers)).toThrow('DNS_NO_ANSWER');
+  expect(find).not.toHaveBeenCalled();
+});
+
 it('retains the IPv4 protocol assignment exclusion if the classifier reports unicast', () => {
   const classification = vi.spyOn(ipaddr.IPv4.prototype, 'range').mockReturnValue('unicast');
   try {

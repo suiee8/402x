@@ -16,8 +16,9 @@ Stryker changes one expression or statement at a time and reruns tests. A killed
 | Later focused replays         | Tests caught 479 of those 503 historical survivors. The remaining 24 cover 13 settlement, six network and five ledger cases. |
 | Selected changes at `8ff9b91` | All 57 mutations in the selected audit, ledger and error-handling lines were caught.                                         |
 
-- [ ] Review the 24 outstanding cases and run a fresh full campaign before citing a current project-wide score. Keep generated evidence local.
-- [ ] Review the signer, ledger and network excerpts against the current source before refreshing [report pins](../CONTRIBUTING.md#reviewer-reports).
+- [x] [Review the final 24 historical cases](HANDOFF.md#review-of-the-final-24-historical-mutations). Six more failed targeted tests. The remaining 18 still count as historical survivors.
+- [ ] Run a fresh full campaign before citing a current project-wide score. Keep generated evidence local.
+- [x] Review the signer, ledger and network excerpts and refresh the [report pins](../CONTRIBUTING.md#reviewer-reports).
 
 ## Guarded release review
 

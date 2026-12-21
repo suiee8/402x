@@ -1,8 +1,31 @@
 # 402x Phase 1 handoff
 
+## Review of the final 24 historical mutations
+
+IDs below belong to the original `eeb06aa` run. Six individual replacements in a disposable copy failed the new assertions. Both unmodified suites passed (68 tests). This brings the historical total with focused kill evidence to 485 of 503. The other 18 remain in scope for future runs. The review explains why current inputs can mask each change. It does not prove equivalence for future implementations.
+
+| IDs                | Observation                                                                                                                       |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
+| 778, 780           | The SQLite memory sentinel must skip the filesystem probe. Both replacements triggered it.                                        |
+| 830                | A future checkpoint triggered a redundant lookup after integrity verification.                                                    |
+| 1295               | A first reservation issued cleanup deletes despite having no prior purchase.                                                      |
+| 1785, 1786         | Empty DNS answers reached address selection before rejection.                                                                     |
+| 163, 164           | The outer hex template still anchors the whole string when one inner anchor is removed.                                           |
+| 272, 299           | Parsed topic arrays contain hashes and both guards require exactly three topics before index two is read.                         |
+| 318, 321           | JSON cannot encode undefined. A missing result fails envelope validation before this check.                                       |
+| 547                | At exactly 1,000 blocks the two possible upper bounds coincide.                                                                   |
+| 561, 565           | The private witness adapter receives only the fixed RPC route from the reader.                                                    |
+| 582, 583, 584, 587 | Two failures exit earlier. A single rejected result has no value to match a fulfilled proof. Retain both explicit success checks. |
+| 821                | Changing the initialization label to an empty string still selects neither read nor normal write behavior.                        |
+| 1819, 1825         | Valid IPv6 cannot start with the dotted IPv4 prefix. In validated IPv4 text the prefix cannot occur after the first octet.        |
+| 1833               | Empty arrays fail before selection. Valid nonempty arrays supply a nonempty first address.                                        |
+| 1983               | Both fallback strings fail the JSON media type check.                                                                             |
+
+Reviewed the public restricted signer, state transitions, reservation flow and network transport excerpts. The pins cover full source blobs. The signer excerpt starts after the wallet loader. No payment path changed.
+
 ## Documentation review
 
-Start with the [wallet-free quickstart](../README.md#quickstart). Container checks and [reviewer reports](../CONTRIBUTING.md#reviewer-reports) now live in the contributor guide. The optional code excerpts still require review of the changed signer, network and ledger sources. Keep the existing pins in place until that review is complete.
+Start with the [wallet-free quickstart](../README.md#quickstart). Container checks and [reviewer reports](../CONTRIBUTING.md#reviewer-reports) live in the contributor guide.
 
 The documentation pass verified local links and Markdown formatting, rebuilt the project and reproduced the simulated quote with zero exposure and four audit events. The configuration-only isolation check and 13 readiness, release and report tests passed. The full offline results below belong to the implementation checkpoint.
 
