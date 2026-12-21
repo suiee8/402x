@@ -1,5 +1,25 @@
 # 402x Phase 1 handoff
 
+## Completed full mutation run and focused checks at f00fe40
+
+The full Stryker run at `eeb06aa` finished in 25 hours and 26 seconds. Its 414-test baseline scored 74.03% across 2,005 mutants. Stryker reported 1,465 killed, 503 survived, 12 uncovered, 22 runtime errors in settlement and three timeouts. The production modules are unchanged. A new full run would be needed to measure the current score.
+
+Of the 503 original survivors, 340 had prior focused kill evidence. Replaying 82 more with the relay and ledger suites at `51fcfeb` found four existing kills. At `f00fe40` the new assertions caught 32 more in transport and 27 more in the ledger. All unmodified controls passed. The tests cover relay selection, byte limits, request and connection deadlines, response cleanup, audit checkpoints, ledger identity, corruption, persistent write blocking and transition rollback.
+
+| Module     | Original survivors | Later focused kills | Pending review |
+| ---------- | -----------------: | ------------------: | -------------: |
+| Ledger     |                238 |                 196 |             42 |
+| Network    |                104 |                  82 |             22 |
+| Settlement |                 99 |                  79 |             20 |
+| Signer     |                 25 |                   9 |             16 |
+| Challenge  |                 33 |                  33 |              0 |
+| Policy     |                  4 |                   4 |              0 |
+| Total      |                503 |                 403 |            100 |
+
+Local evidence is in `artifacts/f00fe4035debcb11f3bf8da5bee224eff6073744/final-replay/`. The comparison checked all 503 IDs and mutation details against the full report. It matched range-scoped runs by file, location, mutator and replacement, and full instrumentation by ID. Import-only failures were excluded. The 100 pending cases lack confirmed kills. Some may be equivalent under existing constraints. Review the network destination checks and ledger retry and approval paths before classifying them. Track uncovered mutants, runtime errors and timeouts separately.
+
+Local `npm run verify` passed 593 tests in 37 files with 97.87% branch and 97.50% line coverage. All 67 targeted tests passed. Both compiled worker checks retained one reservation with zero signatures. The guard returned `POLICY_UNSIGNED` with all trust fields null. No live operations were performed.
+
 ## Reservation controls at f86dc5c
 
 Local `npm run verify` passed 575 tests in 37 files, including 13 new reservation cases. All 61 targeted tests passed. Both compiled four-worker checks retained one reservation with zero signatures. The policy guard returned `POLICY_UNSIGNED`.
