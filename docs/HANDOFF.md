@@ -1,5 +1,17 @@
 # 402x Phase 1 handoff
 
+## Ledger and error handling at 8ff9b91
+
+Audit inserts and required release deletions must affect one row. Clock, halt and resume updates must also read back the requested value. Nested writes fail before starting another transaction. Tests with disposable SQLite triggers confirmed that an ignored release write preserves the authorization, exposure and previous audit head. Public error reporting uses the original screened code and ignores forged code getters.
+
+Focused replay against the original `eeb06aa` instrumentation caught 31 of the 55 outstanding mutations. Both controls passed. The 27 ledger cases included simulated missing or mistyped driver results, nested writes and contention between real SQLite connections. Four network cases exercised the IPv4 exclusion independently of the address classifier. The nested write test first checked rejection and rollback, then required the new `NESTED_WRITE` code.
+
+Of the original 503 survivors, 479 now have focused evidence. The 24 still under review include 13 settlement cases involving schema validation, the search cap and quorum checks, five ledger cases involving initialization, future checkpoints and cleanup, and six network cases involving DNS and MIME checks. Several mutations appear to produce identical outcomes under the current constraints. No checks were removed or excluded. Local per-ID notes and the focused configuration are in `artifacts/8ff9b9121806c183c7b6bd2cc467def2098d8864/security-replay/`.
+
+Fresh Stryker runs on selected changed lines in audit, ledger and shared error handling improved from 54 to 57 kills out of 57. The final run had zero survivors, timeouts or uncovered mutations. The project-wide score still requires a new full run.
+
+Local `npm run verify` passed 670 tests in 40 files with 98.06% branch and 97.63% line coverage. Both compiled worker checks retained one reservation with zero signatures. Topology validation passed without services. The guard returned `POLICY_UNSIGNED` and all trust fields remained null. No live operations were performed.
+
 ## Security hardening at 5c79a69
 
 The wallet loader checks and reads the same descriptors for the sealed wallet, unlock file and pinned seller address. It requires nonblocking, no-follow opens, validates ownership, mode, link count and size, rejects partial reads, closes descriptors and clears temporary buffers. The route table is frozen. Approval grants and consumption now require exactly one matching row change before the transaction can advance.
