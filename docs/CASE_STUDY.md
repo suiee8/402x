@@ -10,7 +10,7 @@ The [five decisions](adr/01-capabilities.md) describe the trade-offs. The system
 
 ## The hardest failure
 
-A timeout can hide a successful transfer. Retrying might pay twice. Releasing the reservation could make that money available to another task. The ledger keeps ambiguous exposure across restarts and blocks further purchases. Inspection can look for evidence without changing accounting. Only explicit reconciliation can apply recovery evidence. A confirmed payment with missing data stays charged and is recorded as failed delivery.
+A timeout can hide a successful transfer. Retrying might pay twice. Releasing the reservation could make that money available to another task. The ledger keeps ambiguous exposure across restarts and blocks further purchases. Inspection can look for evidence without changing accounting. Explicit reconciliation can record verified settlement. If the authorization expired unused, an authenticated operator may instead use the [guarded release procedure](RELEASE_RECOVERY.md). Both RPC providers must agree before a release can restore available budget. This procedure remains blocked on the original installation. A confirmed payment with missing data stays charged and is recorded as failed delivery.
 
 A partial response uncovered another boundary. The network layer now marks an interrupted body as truncated and stops. A separate seller counts requests before the client sees a response. Signed fault cases must preserve exposure and still show one submission after another attempted purchase.
 

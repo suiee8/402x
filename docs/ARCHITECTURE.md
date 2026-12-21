@@ -65,8 +65,14 @@ Each relay runs as PID 1 in its own container. On SIGTERM the listener closes to
 
 The CLI looks for an authorized, unconsumed approval before continuing a task. `Ledger.pending()` filters by lifecycle state and the current second. At expiry the CLI can start a newly requested task without inheriting the old deadline. Discovery records the `EXPIRED` transition in a transaction. The approval history remains in the audit. An above-threshold request must earn its own approval, and the ledger checks the binding and deadline again after the operator answers.
 
-The buyer and seller use independent SQLite files with WAL, full synchronization and unique constraints. Fresh setup creates both files in a keyless container after public identity provisioning. The runtime opens existing stores. The seller receiving key stays in an offline volume. The payment service alone mounts the buyer vault during normal operation. The keyless inspector can update local accounting during recovery.
+The buyer and seller use independent SQLite files with WAL, full synchronization and unique constraints. Fresh setup creates both files in a keyless container after public identity provisioning. The runtime opens existing stores. The seller receiving key stays in an offline volume. The payment service alone mounts the buyer vault during normal operation. Keyless inspection reads evidence without updating accounting. An explicit reconciliation operation can apply verified settlement evidence.
 
-`RESERVED` can be cancelled before signing. From `SIGNING` onward an interrupted operation can have financial consequences. A failed submission or receipt check keeps the reservation. Reconciliation checks a supplied hash or searches by the original authorization nonce, then repeats receipt verification. Verified payment without usable data ends in `PAID_DELIVERY_FAILED`. The system bounds authorization and submission to one per purchase. A remote party can still fail to deliver after payment.
+`RESERVED` can be cancelled before signing. From `SIGNING` onward an interrupted operation can have financial consequences. A failed submission or receipt check keeps the reservation. Reconciliation checks a supplied hash or searches by the original authorization nonce, then repeats receipt verification. Verified payment without usable data ends in `PAID_DELIVERY_FAILED`. Each attempt allows one authorization and one signed submission. A remote party can still fail to deliver after payment.
+
+## Guarded release and retry
+
+An operator can request release only through the [authenticated recovery procedure](RELEASE_RECOVERY.md). Two independent RPC providers must agree on the finalized block and an unused nonce after the expiry margin. The block timestamp must strictly exceed the authorization deadline by 120 seconds. A used nonce requires settlement reconciliation. A failed check leaves the reservation in place.
+
+The ledger removes the active records and appends the release event in one transaction. A failed required deletion or audit insert rolls back the transaction. Released exposure is recorded without adding to spending. A subsequent attempt links to the prior release and must use a fresh nonce. The original task cannot be reused.
 
 See [security boundaries](SECURITY.md), [the threat model](THREAT_MODEL.md) and [incident recovery](INCIDENT_RESPONSE.md).

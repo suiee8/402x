@@ -1,34 +1,17 @@
-> **Security warning · experimental and unaudited. Mainnet is DISABLED.**
->
-> Base Sepolia and faucet test USDC only. Never supply a key or seed phrase. Keep the original installation intact. This release refuses to sign with legacy plaintext wallets. Do not run setup to recover one.
-
 # 402x
 
-**Signing is blocked.** The [offline request](docs/POLICY_SIGNING_REQUEST.md) binds the policy and registry. The [operator guide](docs/RELEASE_RECOVERY.md) covers unresolved exposure and audit checkpoints. No release, anchor or signing key is enrolled.
+**A local AI agent for testing x402 payments on Base Sepolia.** A language model can propose a purchase. Deterministic TypeScript code checks the offer, enforces the spending limit and verifies settlement.
 
-A local AI planner can suggest a Mumbai weather report. A deterministic buyer checks the task, validates the x402 v2 offer and accounts for every possible charge. The planner cannot approve, sign or submit a payment. The weather data is a fixed demonstration.
+The project uses one fixed example, a Mumbai weather report priced at **0.001 test USDC**. The weather data is a fixture. The engineering question is what happens if the seller changes the price, the model suggests an unauthorized action, or the connection drops after a payment may have gone through.
 
-## Prepare a report for an external reviewer
+> [!WARNING]
+> **Signing is blocked. Mainnet is disabled.** This experimental project has not had an independent security audit. Use the simulation below. Never provide private keys or recovery phrases, fund the demo with real assets, or initialize an existing installation to recover missing data.
 
-Use a trusted clean checkout with Node 26.15.1, npm 11.21.3, Git and Gitleaks 8.30.1 on PATH. Install and build once with `npm ci --ignore-scripts` and `npm run build`. To refresh test evidence separately, run `npm run report:tests` on a clean checkout. It runs type checking, lint and the offline Vitest suite. Its local evidence expires on a commit change, a dirty tree or a coverage file mismatch.
+[Quickstart](#quickstart) · [How it works](#how-it-works) · [Verification](#verification) · [Operator guide](#operator-guide) · [Documentation](#documentation)
 
-```sh
-npm run report:generate
-npm run report:generate -- --with-code
-npm run report:verify
-```
+## Quickstart
 
-The second generation replaces the first and includes reviewed source excerpts. Both forms work offline. The reserved `--online` flag currently enables no lookups. Neither form starts payment services or uses a wallet. The Windows desktop-linux probe requires the pinned Node image already cached, existing stores and idle volumes. It uses read-only bind mounts, no network and an immutable SQLite connection. Do not start services during collection. Missing prerequisites or a failed probe leave ledger evidence uncollected. Never initialize stores for a report.
-
-Use `reports/` only for these outputs. The generator checks the schema, matches Markdown against JSON, checks canaries and runs Gitleaks before publication. A failed scan removes generated outputs. Reviewed prose, dependency data and code ranges are pinned in `scripts/report*.mjs`. After edits, inspect the changes for private data, update the reviewed blob IDs and line ranges, then rerun tests. Never bypass a failed check.
-
-Set `X402_REPORT_SKIP_STORES=1` to omit the local database probe. [Scanner captures](docs/RELEASE_RECOVERY.md#local-release-evidence) must match a clean checkout. Reports show counts only and keep missing evidence blocked.
-
-Review every generated file locally, including all numbered parts if present. Check the revision, open evidence gaps, public addresses, transaction links and whether disclosure of financial activity is appropriate. Re-run verification immediately before sending. Use an access-controlled channel with an agreed recipient. Send only `PROJECT_STATE_REPORT.md` (or its numbered parts), `project-state.json` and, if requested, `CODE_EXCERPTS.md`. Never send the checkout, logs, test artifacts, environment files, volumes or wallet material.
-
-## 60-second quickstart
-
-From the repository root use Node 26.15.1, npm 11.21.3 and OpenSSL. Installation time depends on the registry. With dependencies installed, the dry run uses an in-memory ledger and simulated HTTP and RPC responses. It needs no wallet, configuration, model or Docker daemon.
+Use **Node.js 26.15.1**, **npm 11.21.3** and Git. Run these commands from the repository root in a fresh checkout. Dependency installation needs access to the npm registry or a populated cache.
 
 ```sh
 npm ci --ignore-scripts
@@ -36,98 +19,123 @@ npm run build
 node scripts/quickstart.mjs
 ```
 
-Expect `simulation: true`, `DRY_RUN`, `priceAtomic: '1000'`, `chargedAtomic: '0'` and four audit events. The script fails if anything requests a wallet or tries to send a signed request. For a two-minute walkthrough see [the recording script](docs/DEMO.md).
+On Windows PowerShell, use `npm.cmd` if script execution is restricted. After installation the [simulation](scripts/quickstart.mjs) runs offline with an in-memory ledger, a fixed plan and simulated HTTP and blockchain responses. It needs no Docker daemon, model, wallet or personal configuration.
 
-## What has been demonstrated
-
-| Evidence                                                                                                                      | Scope                                                                                                                            |
-| ----------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| [Offline checks](docs/SPEC_COMPLIANCE.md)                                                                                     | Synthetic credentials, temporary stores, loopback HTTPS, simulated settlement, hard process kills and a separate hostile seller. |
-| [Local model evaluation](docs/INJECTION_EVAL.md)                                                                              | Two actual Qwen models. The controller blocked 216 unauthorized inputs. Raw proposals were frequently unsafe.                    |
-| [One historical transfer](https://sepolia.basescan.org/tx/0xf1e57b21279c26e4f1cb07d8dbeb5ebfb43113ad7f4663b8539a7aa22efe44d9) | 0.001 faucet test USDC, Base Sepolia block 73782995, 2026-12-19. The repeat returned the cached report with zero extra charge.   |
-| [Production decision](docs/MAINNET_RESEARCH.md)                                                                               | DISABLED. A read-only report lists the missing reviews and always returns a failing exit status.                                 |
-
-## How the demo works
-
-```mermaid
-flowchart LR
-  O[Operator] --> B[Deterministic buyer]
-  B <-->|Bounded JSON| P[Planner and local Ollama]
-  B --> C[Policy and payment service]
-  C <--> L[(SQLite ledger and audit)]
-  C --> K[Restricted testnet signer]
-  K --> C
-  C -->|Validated offer only| S[HTTPS seller]
-  S --> F[Facilitator]
-  F --> T[Base Sepolia]
-  T --> I[Keyless inspector]
-  I --> L
+```text
+{
+  simulation: true,
+  network: 'eip155:84532',
+  mode: 'DRY_RUN',
+  priceAtomic: '1000',
+  chargedAtomic: '0',
+  auditEvents: 4
+}
 ```
 
-The following sequence describes the registered testnet flow. The quickstart stops at the quote. An unsigned discovery attempt can never prove payment.
+The seller quoted 1,000 millionths of a test USDC. The buyer validated the offer and stopped before reserving funds. The script fails if the flow requests a wallet or attempts a signed submission.
+
+## How it works
+
+In x402, an HTTP `402 Payment Required` response describes the payment a seller will accept. The buyer checks that offer against the operator's original task and the registered resource. A seller's success response alone cannot prove settlement.
 
 ```mermaid
-sequenceDiagram
-  participant B as Buyer
-  participant L as Ledger
-  participant S as Seller
-  participant K as Signer
-  participant I as Inspector
-  B->>L: Check existing purchase
-  alt Completed
-    L-->>B: Cached report and original receipt
-  else Possible previous signature
-    B->>I: Inspect only
-    I-->>B: Review required, no retry
-  else New approved task
-    B->>S: Catalog then unsigned GET
-    S-->>B: 402 with one exact offer
-    B->>B: Check price, chain, asset and recipient
-    alt Dry run
-      B-->>B: Report quote and stop
-    else Explicitly authorized testnet run
-      B->>L: Check approval and reserve atomically
-      B->>K: Bind nonce and deadline
-      K-->>B: Single EIP-3009 authorization
-      B->>B: Recheck encoded payment against approval
-      B->>S: One signed GET
-      S-->>B: Delivery and settlement claim or failure
-      B->>I: Require matching on-chain evidence
-      I-->>L: Record proof or retain exposure
-    end
-  end
+flowchart TD
+  A[Operator task] --> B[Buyer and executor]
+  B -->|Bounded task| C[Local planner]
+  C -->|Resource proposal| B
+  B --> D[Payment service]
+  D <-->|Catalog and HTTP 402 offer| E[HTTPS seller]
+  D --> F{Policy checks pass?}
+  F -->|No| G[Reject and audit]
+  F -->|Dry run| H[Return quote and stop]
+  F -->|Authorized testnet flow| I[Reserve in SQLite]
+  I --> J[Restricted signer]
+  J -->|One signed request per attempt| E
+  E --> K[Facilitator]
+  K --> L[Base Sepolia]
+  L -->|Independent RPC observations| M[Verify receipt and nonce]
+  M --> N[Record settlement or retain the hold]
 ```
 
-See [architecture](docs/ARCHITECTURE.md), [decision records](docs/adr/01-capabilities.md), [case study](docs/CASE_STUDY.md), [threat model](docs/THREAT_MODEL.md) and [residual risks](docs/RESIDUAL_RISKS.md).
+The diagram includes the testnet design. The quickstart uses the dry-run branch. The signing branch requires separate authorization and remains blocked in this checkout.
 
-## Security automation
+| Boundary        | Enforced behavior                                                                                                                     |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Planner         | Can propose the registered resource or decline. Has no wallet access or approval authority.                                           |
+| Offer           | Must match the endpoint, HTTP method, network, token, recipient and exact price.                                                      |
+| Budget          | SQLite serializes reservations. Only one may remain open, including across UTC midnight.                                              |
+| Submission      | A single attempt binds the authorization to a nonce and deadline. A timeout never triggers a second signed send.                      |
+| Settlement      | Independent readers check the receipt, transfer, authorization event and nonce use. Uncertain outcomes keep their reservation.        |
+| Repeat purchase | A completed request returns the cached delivery and original receipt. An uncertain request returns `REVIEW_REQUIRED` before planning. |
 
-From the quickstart checkout run these commands. The four-worker exercise, tests, mutation checks and crash recovery use temporary state. Docker with Linux containers is required for the final three commands. Use a POSIX shell or Git Bash.
+See the [architecture](docs/ARCHITECTURE.md) and [security controls](docs/SECURITY.md) for trust boundaries, limits and recovery rules.
+
+## Verification
+
+With OpenSSL available on `PATH`, run the full local gate after installing dependencies.
 
 ```sh
 npm run verify
+```
+
+This runs type checking, linting, formatting checks, compilation, disposable provisioning checks, two compiled worker exercises and the test suite with coverage. Keep generated reports local.
+
+| Evidence                                                                                                                         | Result and scope                                                                                                  |
+| -------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| [Local verification at `8ff9b91`](docs/HANDOFF.md#ledger-and-error-handling-at-8ff9b91)                                          | 670 tests across 40 files passed. Both worker exercises retained one reservation with zero signatures.            |
+| [Mutation testing](docs/PROGRESS.md#mutation-testing)                                                                            | All 57 mutations in the selected hardening changes were caught. The last full Stryker run used an older revision. |
+| [Model evaluation](docs/INJECTION_EVAL.md)                                                                                       | The controller rejected 216 unauthorized inputs across two local models. Some raw model proposals were unsafe.    |
+| [Historical testnet receipt](https://sepolia.basescan.org/tx/0xf1e57b21279c26e4f1cb07d8dbeb5ebfb43113ad7f4663b8539a7aa22efe44d9) | One transfer of 0.001 faucet test USDC at block 73782995. A cached repeat added no charge.                        |
+
+### Security automation
+
+```sh
 npm run test:mutation
 npm run test:chaos
 npm run test:drills
-docker build -f infra/ci/Dockerfile -t phase1-check:local .
-MSYS_NO_PATHCONV=1 sh infra/ci/verify.sh
-npm run redteam:demo
 ```
 
-The Docker build verifies registry signatures. The test container has a read-only root filesystem and no external network. The hostile seller has no access to payment state. See [scanner versions, review rules and release checks](docs/RELEASE_SECURITY.md), [exact dependencies](docs/VERIFIED_DEPENDENCIES.md#version-record) and [test results](docs/TEST_RESULTS.md). Keep generated reports local.
+The mutation command runs the repository's [seeded checks](scripts/mutate.mjs). Full Stryker results are tracked separately. See [contributor instructions](CONTRIBUTING.md#container-checks) for isolated container checks and the hostile-seller demo.
 
-## Resume an existing wallet
+## Operator guide
 
-Follow the [existing installation guide](docs/TESTNET_SETUP.md#existing-installation) on the original desktop-linux engine. Check the vault, ledger and seller journal before any service starts. Missing state means stop and locate the original engine. Preserve the original volumes and keep all live flags off. The historical installation is limited to keyless checks and cached dry runs. No in-place conversion or signing with its old wallet is supported.
+- **Existing installation** — Follow the [existing installation procedure](docs/TESTNET_SETUP.md#existing-installation) on the original Docker engine. Keep the legacy wallet keyless. If a store is missing, stop and locate the original volumes.
+- **Uncertain payment** — Stop automation and use [keyless inspection](docs/INCIDENT_RESPONSE.md). Inspection leaves accounting unchanged. An emergency stop cannot revoke a signature that already exists.
+- **Unsettled authorization** — Follow the [guarded recovery procedure](docs/RELEASE_RECOVERY.md). Only an authenticated operator can request release. Both providers must confirm finalized expiry and an unused nonce. Any uncertainty keeps the hold.
+- **Signing policy** — The [offline review request](docs/POLICY_SIGNING_REQUEST.md) describes the public verification material. Keep private material offline.
 
-The original task is “Get the Mumbai demonstration weather report. You may spend up to 0.001 test USDC.” Expect `COMPLETED`, no unresolved payment and a cache hit with the same receipt, zero additional charge, 29 °C, 72% humidity and partly cloudy conditions. A cache read appends an audit event.
+### One authorized live test
 
-## One authorized live test
+The historical weather purchase is complete. Keep repeats in dry-run mode and expect a cache hit with the original receipt. A new live scenario requires separate operator approval, a dedicated test installation, verified encrypted storage and the [testnet checks](docs/TESTNET_SETUP.md).
 
-The historical purchase is complete. A new live scenario requires separate approval, a distinct dedicated funded test installation, verified encrypted storage and the [operator checks](docs/TESTNET_SETUP.md). Review the [policy limits](docs/SECURITY.md) before any decision. No new live scenario is part of this quickstart or release rehearsal. [Interoperability](docs/INTEROP.md) covers local SDK boundaries.
+### Prepare a report for an external reviewer
 
-## Incident response
+Use the [offline reporting procedure](CONTRIBUTING.md#reviewer-reports) to collect and verify sanitized evidence. Review every output locally before sharing. Never send a checkout, wallet, database, raw log or signed payment header.
 
-On `REVIEW_REQUIRED`, stop automation. Inspect without changing accounting. Never issue a replacement payment after a timeout. A halt cannot revoke a signed authorization. Follow the [runbook](docs/INCIDENT_RESPONSE.md) for emergency controls, explicit reconciliation and detached recovery. Use [private reporting](SECURITY.md) for suspected vulnerabilities.
+## Repository layout
 
-[Handoff](docs/HANDOFF.md) · [Progress](docs/PROGRESS.md) · [Contributing](CONTRIBUTING.md) · [Apache-2.0](LICENSE)
+| Path                                                        | Responsibility                                                    |
+| ----------------------------------------------------------- | ----------------------------------------------------------------- |
+| [`apps/buyer`](apps/buyer)                                  | Task validation, operator interaction and execution               |
+| [`apps/planner`](apps/planner)                              | Local model integration and structured proposals                  |
+| [`apps/payment-service`](apps/payment-service)              | Offer validation, authorization and settlement verification       |
+| [`apps/seller`](apps/seller)                                | Demo resource, payment challenge and seller journal               |
+| [`packages`](packages)                                      | Shared policy, ledger, audit, network, wallet and validation code |
+| [`config`](config) and [`migrations`](migrations)           | Public policy, resource registry and database schema              |
+| [`infra`](infra), [`scripts`](scripts) and [`tests`](tests) | Isolation, automation, verification and recovery exercises        |
+
+## Documentation
+
+| Goal                   | Start here                                                                                                                           |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Understand the design  | [Case study](docs/CASE_STUDY.md) · [Architecture decisions](docs/adr/01-capabilities.md) · [Interoperability](docs/INTEROP.md)       |
+| Run a demonstration    | [Terminal walkthrough](docs/DEMO.md) · [Testnet setup](docs/TESTNET_SETUP.md)                                                        |
+| Review security        | [Threat model](docs/THREAT_MODEL.md) · [Security case](docs/SECURITY_CASE.md) · [Residual risks](docs/RESIDUAL_RISKS.md)             |
+| Check release evidence | [Test record](docs/TEST_RESULTS.md) · [Release checks](docs/RELEASE_SECURITY.md) · [Mainnet restrictions](docs/MAINNET_CHECKLIST.md) |
+| Continue development   | [Progress](docs/PROGRESS.md) · [Engineering handoff](docs/HANDOFF.md) · [Changelog](CHANGELOG.md)                                    |
+
+## Contributing and security
+
+Read [Contributing](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md). Report suspected vulnerabilities through the [private reporting process](SECURITY.md). Keep sensitive details out of public issues and pull requests.
+
+Licensed under [Apache License 2.0](LICENSE).

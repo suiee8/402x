@@ -1,5 +1,24 @@
 # Phase 1 verification checklist
 
+## Current local evidence
+
+At [implementation checkpoint 8ff9b91](HANDOFF.md#ledger-and-error-handling-at-8ff9b91), the offline gate passed 670 tests in 40 files. Branch coverage was 98.06% and line coverage was 97.63%. Both worker exercises retained one reservation and produced zero signatures. These results cover local verification. Hosted runs apply only to their recorded commits.
+
+The original weather purchase is complete. Leave the legacy installation keyless. Signing, release and anchor enrollment remain blocked. Mainnet remains disabled.
+
+## Mutation testing
+
+Stryker changes one expression or statement at a time and reruns tests. A killed mutation caused a test to fail. A survivor may expose a missing assertion or may produce the same observable behavior.
+
+| Scope                         | Evidence                                                                                                                     |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Full run at `eeb06aa`         | 2,005 mutations, 503 survivors, 74.03% score on the historical 414-test suite                                                |
+| Later focused replays         | Tests caught 479 of those 503 historical survivors. The remaining 24 cover 13 settlement, six network and five ledger cases. |
+| Selected changes at `8ff9b91` | All 57 mutations in the selected audit, ledger and error-handling lines were caught.                                         |
+
+- [ ] Review the 24 outstanding cases and run a fresh full campaign before citing a current project-wide score. Keep generated evidence local.
+- [ ] Review the signer, ledger and network excerpts against the current source before refreshing [report pins](../CONTRIBUTING.md#reviewer-reports).
+
 ## Guarded release review
 
 - [x] Exercise six eligible states, authenticated replay, operator isolation, chain timestamps and disagreement, linked retry and process crashes in disposable stores. See [recovery](RELEASE_RECOVERY.md).
@@ -18,7 +37,7 @@ The [compliance matrix](SPEC_COMPLIANCE.md) separates the previous acceptance cr
 - [ ] C — BLOCKED for rootless engine changes, protected branches and independent advisory resolution. No package or attestation authorization.
 - [ ] D — BLOCKED for new live scenarios without separate approval and a suitable dedicated installation. Two historical outcomes and eight unexecuted live cases are listed [individually](TEST_RESULTS.md#live-scenario-register).
 - [x] E — Dashboard and alert visibility, keyless doctor diagnostics and two in-process [incident drills](INCIDENT_RESPONSE.md).
-- [x] F — Read-only report, denial tests, mock-only adapter and [research](MAINNET_RESEARCH.md). All 16 production gates remain BLOCKED. Activation is DISABLED.
+- [x] F — Read-only report, denial tests, mock-only adapter and [research](MAINNET_RESEARCH.md). All [17 production gates](MAINNET_CHECKLIST.md) remain BLOCKED. Activation is DISABLED.
 - [x] G — Apache-2.0 files, diagrams, five ADRs, case study, [demo](DEMO.md), release notes and clean local rehearsal. Pushed `codex/testnet-release` and the original `v0.1.0-testnet` tag to GitHub. No merge, package publication or production credentials.
 
 ## Original brief review
@@ -67,7 +86,7 @@ The [section 30 record](PHASE1_AUDIT.md#section-30-acceptance-record) maps all 4
 - [x] Exercise 100 simultaneous requests with automatic and manual approval, real worker contention, SDK settlement failures, network interruption, audit rollback and key isolation.
 - [x] Document architecture, operating procedures, threat model, incident containment and disabled migration gates. See [test evidence](TEST_RESULTS.md).
 - [x] Verify expired granted and ungranted approvals, rejected terminal redirection, explicit operator decisions and expiry while reading the prompt in `5952fba`. All 285 offline tests passed locally.
-- [x] Verify [hosted results for 5952fba](https://github.com/suiee8/402x/actions/runs/50488845704) and rerun the full local gate with `d245c2b`. Both relay shutdown probes and all four original services exited cleanly. The latest audit verified 20 events.
+- [x] Verify [hosted results for 5952fba](https://github.com/suiee8/402x/actions/runs/50488845704) and rerun the full local gate with `d245c2b`. Both relay shutdown probes and all four original services exited cleanly. That audit verified 20 events.
 - [x] Recheck the original receipt, seller record, ledger integrity and model on the original machine. The earlier doctor connection timeout cleared on a later check.
 
 ## Verification limits and later gates

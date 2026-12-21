@@ -1,5 +1,8 @@
 # Base Sepolia operating guide
 
+> [!WARNING]
+> For a local simulation, use the [wallet-free quickstart](../README.md#quickstart). The original installation is limited to keyless checks and cached dry runs. Never run fresh setup on it. Signing is blocked pending [offline policy review](POLICY_SIGNING_REQUEST.md).
+
 ## Prerequisites
 
 Use Node 26.15.1, npm 11.21.3, Git, OpenSSL, Gitleaks and Docker with Compose v2 and Linux containers. Ollama runs inside Compose. OSV-Scanner and Trivy provide additional scans. Check [the tool pins](VERIFIED_DEPENDENCIES.md). Run npm from the repository root on the host. Windows PowerShell can use npm.cmd and the Git for Windows OpenSSL binary. Linux and macOS use a POSIX shell with OpenSSL on PATH. The native macOS workflow uses Homebrew OpenSSL 3. To select it locally, run `export PATH="$(brew --prefix openssl@3)/bin:$PATH"`.

@@ -22,7 +22,7 @@ To lower a limit, first check `npm run payments:status` for outstanding exposure
 
 ## Encrypted storage and signing
 
-New provisioning writes a 77-byte versioned record per key. [The keystore](../packages/wallet/index.ts) uses [Node crypto](https://nodejs.org/api/crypto.html), a random 16-byte salt, scrypt (N 32768, r 8, p 3) and AES-256-GCM with a random 12-byte IV, 16-byte tag and authenticated purpose and test chain. See [OWASP KDF guidance](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html). A separate volume supplies 32 random bytes via an owner-only file. The signer checks sizes, file type, ownership, link count, permissions and the recovered public address. The receiver archive is offline. The legacy wallet has no automatic upgrade and its plaintext format is refused.
+New provisioning writes a 77-byte versioned record per key. [The keystore](../packages/wallet/index.ts) uses [Node crypto](https://nodejs.org/api/crypto.html), a random 16-byte salt, scrypt (N 32768, r 8, p 3) and AES-256-GCM with a random 12-byte IV, 16-byte tag and authenticated purpose and test chain. See [OWASP KDF guidance](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html). A separate volume supplies 32 random bytes via an owner-only file. The signer opens the sealed record, unlock file and seller address with no-follow and nonblocking flags. It checks ownership, permissions, file type, link count and size on the same descriptors it reads. It rejects short reads and changed sizes, verifies both identities and clears temporary buffers. Parent mounts must still be trusted. The receiver archive is offline. The legacy wallet has no automatic upgrade and its plaintext format is refused.
 
 The signer can access both the sealed record and unlock file. Protect both volumes and restrict Docker administration. Core limits and redacted errors reduce accidental leakage. JavaScript strings, process memory, OS crash reporting and privileged host capture remain risks. No absolute claim of erasure is possible. The [keystore tests](../tests/unit/keystore.test.ts) exercise temporary sealed files, role binding, tampering, diagnostic output and error objects. [Role probes](../scripts/isolated-roles.mjs) verify the core limits at runtime.
 
@@ -51,6 +51,12 @@ The optional [fresh development initializer](TESTNET_SETUP.md#local-development-
 Normal startup opens existing buyer and seller databases. Bootstrap creates both stores separately from key generation. SQLite transactions, unique constraints and a hash-linked audit protect accounting across crashes. The append-only triggers detect ordinary editing and the hash chain detects inconsistent records. A machine administrator can replace the database, rewrite its hashes or restore an older snapshot. Keep independent public transaction evidence and compare it with the seller journal and audit.
 
 All application roles run as UID 65532 with dropped capabilities, read-only root filesystems and resource limits. The planner shares only Ollama's isolated network namespace. The payment service and seller use Unix sockets. Each relay resolves a fixed hostname, screens the address set and connects to one numeric address. TLS hostname verification stays in the caller. The relays themselves have outbound connectivity and form part of the trusted computing base. The public RPC can withhold or misreport chain data.
+
+## Ledger integrity and error handling
+
+The ledger rejects nested writes. It verifies affected row counts for approvals, audit inserts and required release deletions. Clock and halt writes also require the stored value to match. A failed release must preserve the reservation and authorization. [Database fault tests](../tests/unit/ledger-faults.test.ts) exercise missing and mistyped results, while [transaction tests](../tests/unit/ledger.test.ts) simulate ignored writes.
+
+Public error reporting uses the screened code recorded when a guard error was constructed. It ignores externally supplied code getters and mutable error messages. Report suspected information disclosure through the [private reporting process](../SECURITY.md).
 
 ## Operators and alerts
 

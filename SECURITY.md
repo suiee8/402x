@@ -1,13 +1,22 @@
 # Security policy
 
-402x is an experimental Base Sepolia demonstration. Use a dedicated low-balance test wallet and faucet USDC. The current profile disables mainnet. An independent security assessment is outstanding.
+402x is an experimental Base Sepolia project. **Signing is blocked and mainnet is disabled.** The project is awaiting independent security review. The original demonstration wallet must stay keyless.
 
-The [runtime review](docs/TEST_RESULTS.md) distinguishes current image results from historical advisories awaiting vendor evidence. Remediation and independent review are prerequisites for any future financial activation.
+## Report a vulnerability privately
 
-If payment state is uncertain, run `npm run emergency:stop` and follow [incident response](docs/INCIDENT_RESPONSE.md). Retain both original databases, the wallet volumes and the audit history.
+Use [GitHub private vulnerability reporting](https://github.com/suiee8/402x/security/advisories/new) if available. Otherwise, ask the repository owner for a private channel without disclosing the issue. Keep vulnerability details out of public issues, pull requests and discussions.
 
-Approval, cancellation and resumption require an interactive operator terminal. Treat an unexpected prompt as a reason to stop and inspect the purchase and audit locally. An expired approval grants no authority. An already issued signature can still settle.
+Include the affected Git revision, OS and runtime versions, expected behavior, sanitized reason codes and a minimal offline reproduction with synthetic data. Never include private keys, recovery phrases, environment files, payment headers, certificates, raw logs or database copies.
 
-For a suspected vulnerability use [GitHub private vulnerability reporting](https://github.com/suiee8/402x/security/advisories/new) if available. Otherwise request a private reporting channel from the repository owner without disclosing the issue. Do not post vulnerability details in public issues, pull requests or discussions. Include the affected Git revision, a minimal offline reproduction, OS and runtime versions, expected behavior and sanitized reason codes. Keep keys, environment files, payment headers, certificates, logs and database copies local. Use synthetic identities for reproductions.
+## Respond to an uncertain payment
 
-[Control details](docs/SECURITY.md) · [Threat model](docs/THREAT_MODEL.md) · [Test evidence](docs/TEST_RESULTS.md) · [Mainnet restrictions](docs/MAINNET_CHECKLIST.md)
+Stop automation. From the verified existing installation, follow the [incident response runbook](docs/INCIDENT_RESPONSE.md) for `npm run emergency:stop` and keyless inspection. Preserve the original databases, wallet volumes and audit history. Never run setup to replace missing state.
+
+A halt cannot revoke an existing signature. Do not retry a signed request after a timeout. The [guarded recovery procedure](docs/RELEASE_RECOVERY.md) describes the evidence required for reconciliation or release. Treat unexpected approval prompts as a reason to stop and inspect the purchase locally.
+
+## Review the controls
+
+- [Runtime controls](docs/SECURITY.md) describe the policy, network and storage boundaries.
+- [Threat model](docs/THREAT_MODEL.md) and [residual risks](docs/RESIDUAL_RISKS.md) identify assumptions and open reviews.
+- [Verification evidence](docs/TEST_RESULTS.md) separates simulated tests, historical transfers and vendor advisory evidence.
+- [Mainnet checklist](docs/MAINNET_CHECKLIST.md) tracks the independent reviews required before any future activation proposal.

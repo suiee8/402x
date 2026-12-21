@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+Changes on the local release branch since the tagged candidate include the following work.
+
+- Added an offline policy verification requirement and an authenticated operator procedure for releasing expired, unused authorizations. Signing and release remain blocked without the required public verification material.
+- Pinned wallet reads to checked file descriptors, froze network destinations and protected error reporting from forged fields.
+- Added checks for failed audit inserts, incomplete release deletions and ignored control updates. A failed release retains the reservation.
+- Expanded [offline verification](docs/HANDOFF.md#ledger-and-error-handling-at-8ff9b91) and documented [mutation test scope](docs/PROGRESS.md#mutation-testing).
+
+The historical tag is unchanged.
+
 ## v0.1.0-testnet · tagged candidate · 2026-12-20
 
 - Bound the final x402 payload to the original accepted terms and durable authorization. Interrupted HTTP responses now stop before a retry.

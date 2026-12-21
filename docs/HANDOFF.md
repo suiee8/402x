@@ -1,5 +1,11 @@
 # 402x Phase 1 handoff
 
+## Documentation review
+
+Start with the [wallet-free quickstart](../README.md#quickstart). Container checks and [reviewer reports](../CONTRIBUTING.md#reviewer-reports) now live in the contributor guide. The optional code excerpts still require review of the changed signer, network and ledger sources. Keep the existing pins in place until that review is complete.
+
+The documentation pass verified local links and Markdown formatting, rebuilt the project and reproduced the simulated quote with zero exposure and four audit events. The configuration-only isolation check and 13 readiness, release and report tests passed. The full offline results below belong to the implementation checkpoint.
+
 ## Ledger and error handling at 8ff9b91
 
 Audit inserts and required release deletions must affect one row. Clock, halt and resume updates must also read back the requested value. Nested writes fail before starting another transaction. Tests with disposable SQLite triggers confirmed that an ignored release write preserves the authorization, exposure and previous audit head. Public error reporting uses the original screened code and ignores forged code getters.

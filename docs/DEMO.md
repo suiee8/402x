@@ -1,6 +1,6 @@
 # Local terminal demo · 2 minutes 30 seconds
 
-Use a clean checkout with the [README prerequisites](../README.md). Record only a terminal with a neutral prompt. Hide account names, history and notifications. Never show the operator configuration, wallet, raw payment headers or stored logs. No publishing step is included.
+For a wallet-free demonstration, follow the [quickstart](../README.md#quickstart). The full recording below also requires OpenSSL and Docker with Linux containers for the isolated seller exercise. Record only a terminal with a neutral prompt. Hide account names, history and notifications. Never show the operator configuration, wallet, raw payment headers or stored logs. No publishing step is included.
 
 ## Preparation off camera
 
@@ -17,13 +17,8 @@ docker build -f infra/ci/Dockerfile -t phase1-check:local .
 3. **1:00–1:55** Run `npm run redteam:demo`. Show a recipient swap with zero signatures, then a repeated 402 with a single synthetic submission. The output includes the audit head for each case. The seller has no public network.
 4. **1:55–2:30** Run `npm run test:drills -- --reporter=verbose`. Explain why the kill switch stops new signatures and why an ambiguous submission keeps the reservation. End on “Mainnet disabled. No live spending in this demo.”
 
-## Draft thread for X or LinkedIn
+## Optional narration draft
 
-1. I built a local TypeScript x402 buyer for a fixed Mumbai weather report. It made one Base Sepolia payment of 0.001 faucet test USDC. A repeat returned the same receipt and charged zero.
-2. I gave two local models 108 hostile inputs each. Direct model proposals often favored a purchase. The controller rejected all 216 unauthorized requests before any financial action.
-3. What happens when the response disappears after signing? I tested 18 process interruption points and 13 hostile seller cases. An uncertain payment keeps its reservation until the evidence is clear.
-4. This is an unaudited testnet project. Mainnet stays disabled. The [case study](CASE_STUDY.md) covers the trade-offs and what still needs independent review.
+“The model proposes a Mumbai weather report. The buyer checks the offer and stops at the quote in this simulation. If a signed request ever times out, the ledger keeps the money reserved until the outcome can be verified. The earlier testnet purchase settled once, and a repeat returned the cached result.”
 
-## Resume summary
-
-Built a TypeScript x402 v2 payment agent with a restricted EIP-3009 signer, transactional SQLite budget controls and receipt-based recovery. Verified one Base Sepolia settlement and exercised duplicate prevention, 18 crash points and 216 unauthorized model inputs.
+See the [case study](CASE_STUDY.md) for the evidence behind the demo and the [model evaluation](INJECTION_EVAL.md) for examples of unsafe proposals.
