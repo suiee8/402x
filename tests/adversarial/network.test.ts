@@ -2,7 +2,8 @@ import { Readable } from 'node:stream';
 import { mkdtempSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
+import ipaddr from 'ipaddr.js';
 import {
   boundedBytes,
   clearSocket,
@@ -13,6 +14,16 @@ import {
   validateResponse,
 } from '../../packages/network/index.js';
 import { ENDPOINT } from '../../packages/shared/index.js';
+
+it('retains the IPv4 protocol assignment exclusion if the classifier reports unicast', () => {
+  const classification = vi.spyOn(ipaddr.IPv4.prototype, 'range').mockReturnValue('unicast');
+  try {
+    expect(() => safeAddress(['1.1.1.1', '192.0.0.9'])).toThrow('DNS_DENIED');
+    expect(safeAddress(['1.1.1.1'])).toBe('1.1.1.1');
+  } finally {
+    classification.mockRestore();
+  }
+});
 
 it('prevents runtime replacement of a pinned payment destination', () => {
   expect(Reflect.set(ROUTES, 'paid', 'https://other.invalid')).toBe(false);

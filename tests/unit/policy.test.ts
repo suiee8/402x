@@ -156,5 +156,13 @@ describe('wire parser', () => {
     expect(readHeader(encode({ x: 'a"b' }))).toEqual({ x: 'a"b' });
     expect(reason(new Error('untrusted remote text'))).toBe('INTERNAL_ERROR');
     expect(reason(new GuardError('secret canary'))).toBe('INTERNAL_ERROR');
+    const guard = new GuardError('TRANSPORT_FAILURE');
+    expect(Reflect.set(guard, 'code', 'SENSITIVE_CANARY')).toBe(false);
+    expect(Reflect.defineProperty(guard, 'code', { value: 'SENSITIVE_CANARY' })).toBe(false);
+    guard.message = 'untrusted remote text';
+    expect(reason(guard)).toBe('TRANSPORT_FAILURE');
+    const invalid = positiveAmount.safeParse('SENSITIVE_CANARY');
+    expect(invalid.success).toBe(false);
+    expect(reason(invalid.error)).toBe('INVALID_SCHEMA');
   });
 });

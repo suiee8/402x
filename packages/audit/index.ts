@@ -146,10 +146,8 @@ export function append(
     transaction: tx === null ? null : hash32.parse(tx),
     verified: tx !== null,
   });
-  db.prepare('INSERT INTO audit (seq,body,prev,hash) VALUES (?,?,?,?)').run(
-    events + 1,
-    body,
-    head,
-    sha256(head + '|' + (events + 1) + '|' + body),
-  );
+  const inserted = db
+    .prepare('INSERT INTO audit (seq,body,prev,hash) VALUES (?,?,?,?)')
+    .run(events + 1, body, head, sha256(head + '|' + (events + 1) + '|' + body));
+  check(inserted.changes === 1, 'AUDIT_INTEGRITY');
 }

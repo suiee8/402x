@@ -112,6 +112,7 @@ export class Ledger {
   }
   private transaction<T>(fn: () => T, mode: 'write' | 'read' | 'initialize' = 'write'): T {
     if (mode === 'read' && this.db.isTransaction) return fn();
+    check(!this.db.isTransaction, 'NESTED_WRITE');
     if (mode !== 'read' && this.degraded) throw new GuardError(this.degraded);
     try {
       this.db.exec(mode === 'read' ? 'BEGIN' : 'BEGIN IMMEDIATE');
@@ -158,8 +159,12 @@ export class Ledger {
       now = this.time();
     check(c.halted === 0, 'HALTED');
     check(typeof c.lastTime === 'number' && now >= c.lastTime, 'CLOCK_ROLLBACK');
-    this.db.prepare('UPDATE control SET lastTime=? WHERE id=1').run(now);
+    this.persistTime(now);
     return now;
+  }
+  private persistTime(now: number) {
+    const write = this.db.prepare('UPDATE control SET lastTime=? WHERE id=1').run(now);
+    check(write.changes === 1 && this.control().lastTime === now, 'LEDGER_CORRUPT');
   }
   private row() {
     return this.db.prepare('SELECT * FROM purchases WHERE id=?').get(this.p.purchaseId);
@@ -246,9 +251,13 @@ export class Ledger {
       approval: this.pending(),
     };
   }
+  private setHalted(value: 0 | 1) {
+    const write = this.db.prepare('UPDATE control SET halted=? WHERE id=1').run(value);
+    check(write.changes === 1 && this.control().halted === value, 'LEDGER_CORRUPT');
+  }
   stop() {
     this.transaction(() => {
-      this.db.exec('UPDATE control SET halted=1 WHERE id=1');
+      this.setHalted(1);
       this.cancelUnsigned();
       append(this.db, this.p, this.time(), 'EMERGENCY_STOP');
     });
@@ -256,7 +265,7 @@ export class Ledger {
   resume() {
     this.transaction(() => {
       check(!this.status().unresolved, 'RECONCILIATION_REQUIRED');
-      this.db.exec('UPDATE control SET halted=0 WHERE id=1');
+      this.setHalted(0);
       this.checkOpen();
       append(this.db, this.p, this.time(), 'OPERATOR_RESUME');
     });
@@ -565,7 +574,7 @@ export class Ledger {
         )
         .get(now - 60);
       check(recent?.n === 0, 'RELEASE_RATE_LIMIT');
-      this.db.prepare('UPDATE control SET lastTime=? WHERE id=1').run(now);
+      this.persistTime(now);
       append(this.db, this.p, now, 'RELEASE_CHECK', this.task().taskId);
       return { head: this.integrity().head, approvedHead: head };
     });
@@ -611,8 +620,11 @@ export class Ledger {
         typeof row?.amount === 'number' && BigInt(row.amount) === this.p.price,
         'RESERVATION_LOST',
       );
-      for (const table of ['reservations', 'authorizations', 'approvals', 'purchases'])
-        this.db.prepare('DELETE FROM ' + table + ' WHERE id=?').run(id);
+      for (const table of ['reservations', 'authorizations', 'approvals', 'purchases']) {
+        const removed = this.db.prepare('DELETE FROM ' + table + ' WHERE id=?').run(id);
+        // Small purchases can have no approval row.
+        check(table === 'approvals' || removed.changes === 1, 'LEDGER_CORRUPT');
+      }
       append(this.db, this.p, this.time(), 'RELEASED_UNSETTLED', t.taskId, null, {
         nonce,
         expiry: a.expiry,

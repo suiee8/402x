@@ -4,10 +4,15 @@ import { z } from 'zod';
 import { getAddress, isAddress, zeroAddress } from 'viem';
 
 // Errors contain only internal reason codes. Never propagate messages from remote peers.
+const guardCodes = new WeakMap<GuardError, string>();
 export class GuardError extends Error {
   constructor(readonly code: string) {
-    super(/^[A-Z][A-Z0-9_]{1,63}$/.test(code) ? code : 'INTERNAL_ERROR');
+    super(
+      typeof code === 'string' && /^[A-Z][A-Z0-9_]{1,63}$/.test(code) ? code : 'INTERNAL_ERROR',
+    );
     this.code = this.message;
+    guardCodes.set(this, this.code);
+    Object.defineProperty(this, 'code', { writable: false, configurable: false });
   }
 }
 export function check(condition: unknown, code: string): asserts condition {
@@ -25,7 +30,8 @@ export function paymentHeader(name: 'PAYMENT-REQUIRED' | 'PAYMENT-RESPONSE', val
   return (key: string) => (key.toUpperCase() === name ? value : undefined);
 }
 export function reason(error: unknown): string {
-  if (error instanceof GuardError) return error.code;
+  // Never read a caller-supplied code getter on a forged error prototype.
+  if (error instanceof GuardError) return guardCodes.get(error) ?? 'INTERNAL_ERROR';
   return error instanceof z.ZodError ? 'INVALID_SCHEMA' : 'INTERNAL_ERROR';
 }
 export function sha256(text: string | Buffer): string {

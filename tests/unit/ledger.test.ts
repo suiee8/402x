@@ -34,6 +34,108 @@ describe('ledger integrity and audit checkpoints', () => {
     }
   }
 
+  it.each(['stop', 'repeat stop', 'resume', 'clock'] as const)(
+    'blocks writes after an ignored %s update',
+    (operation) => {
+      fixture((db, file) => {
+        const halted = operation === 'resume' || operation === 'repeat stop';
+        if (halted) db.stop();
+        const before = db.integrity();
+        const field = operation === 'clock' ? 'lastTime' : 'halted';
+        edit(
+          file,
+          `CREATE TRIGGER skip_control BEFORE UPDATE OF ${field} ON control BEGIN SELECT RAISE(IGNORE); END`,
+        );
+        const run = () => {
+          if (operation === 'clock') return db.start(demoTask(now));
+          return operation === 'resume' ? db.resume() : db.stop();
+        };
+        expect(run).toThrow('LEDGER_CORRUPT');
+        expect(db.status().halted).toBe(halted);
+        expect(db.integrity()).toEqual(before);
+        edit(file, 'DROP TRIGGER skip_control');
+        expect(() => db.record('REVIEW_REQUIRED')).toThrow('LEDGER_CORRUPT');
+      });
+    },
+  );
+
+  it.each(['halted', 'lastTime'] as const)(
+    'verifies the stored %s value even after SQLite reports success',
+    (field) => {
+      fixture((db, file) => {
+        const before = db.integrity();
+        const changed = field === 'halted' ? '0' : 'NEW.lastTime - 1';
+        edit(
+          file,
+          `CREATE TRIGGER revert_control AFTER UPDATE OF ${field} ON control
+        WHEN NEW.${field} = ${field === 'halted' ? 1 : now}
+        BEGIN UPDATE control SET ${field}=${changed} WHERE id=1; END`,
+        );
+        expect(() => (field === 'halted' ? db.stop() : db.start(demoTask(now)))).toThrow(
+          'LEDGER_CORRUPT',
+        );
+        expect(db.integrity()).toEqual(before);
+      });
+    },
+  );
+
+  it.each(['audit', 'reservations', 'authorizations', 'purchases'])(
+    'retains the full hold on an ignored release write to %s',
+    (table) => {
+      fixture((db, file) => {
+        const task = demoTask(now);
+        db.reserve(task, digest, 1000n, 2000n);
+        db.beginSigning(task, nonce, now + 60, 10n);
+        const claim = db.claimRelease(nonce, db.integrity().head);
+        const proof = { used: false, number: 11n, hash: tx, timestamp: BigInt(now + 181) };
+        const action = table === 'audit' ? 'INSERT' : 'DELETE';
+        edit(
+          file,
+          `CREATE TRIGGER skip_release BEFORE ${action} ON ${table} BEGIN SELECT RAISE(IGNORE); END`,
+        );
+        expect(() =>
+          db.releaseExpired(policy.purchaseId, nonce, digest, proof, claim, 'e'.repeat(64)),
+        ).toThrow(table === 'audit' ? 'AUDIT_INTEGRITY' : 'LEDGER_CORRUPT');
+        expect(db.integrity().head).toBe(claim.head);
+        expect(db.status()).toMatchObject({ state: 'SIGNING', exposure: '1000', unresolved: true });
+        expect(db.authorization()).toMatchObject({ nonce, sent: false });
+      });
+    },
+  );
+
+  it('keeps forged error fields out of purchase errors, alerts and audit records', async () => {
+    const ctx = fakeContext(policy, () => now);
+    let reads = 0;
+    const forged = Object.create(GuardError.prototype, {
+      code: {
+        get() {
+          reads++;
+          return 'SENSITIVE_CANARY';
+        },
+      },
+    });
+    try {
+      await expect(
+        purchase(
+          {
+            ...ctx,
+            net: async () => {
+              throw forged;
+            },
+          },
+          demoTask(now),
+          plan,
+        ),
+      ).rejects.toThrow('INTERNAL_ERROR');
+      expect(reads).toBe(0);
+      expect(ctx.ledger.alerts()).toMatchObject([{ event: 'INTERNAL_ERROR' }]);
+      expect(JSON.stringify(ctx.ledger.log())).not.toContain('SENSITIVE_CANARY');
+      expect(ctx.counts.sign).toBe(0);
+    } finally {
+      ctx.ledger.close();
+    }
+  });
+
   it('keeps the unpaid attempt count when resuming a denied purchase', () => {
     fixture((db, file) => {
       const task = demoTask(now);
