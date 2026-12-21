@@ -1,5 +1,13 @@
 # 402x Phase 1 handoff
 
+## Reservation controls at f86dc5c
+
+Local `npm run verify` passed 575 tests in 37 files, including 13 new reservation cases. All 61 targeted tests passed. Both compiled four-worker checks retained one reservation with zero signatures. The policy guard returned `POLICY_UNSIGNED`.
+
+A focused Vitest replay compared the ledger unit suite at `a4178f0` with the same suite plus the new tests at `f86dc5c`. Of 169 instrumented ledger mutations from `eeb06aa`, 120 stayed killed, 37 prior survivors were caught and nine previously uncovered changes were caught. Both unmodified controls passed. Clock rollback during reservation at approval expiry caught IDs 1344 and 1345. See local `artifacts/f86dc5c3f7d87d74592096d991e61f0f75f3e970/controls-replay/`.
+
+Three survivors remain for review. ID 1282 changes retry eligibility after DENIED, 1295 attempts cleanup even without a prior purchase, and 1328 removes optional access to the purchase row. Production code is unchanged. The full run uses earlier tests, so its totals cannot measure these additions.
+
 ## Ledger accounting and approvals at 4a28290
 
 Local `npm run verify` passed 562 tests in 36 files, including 13 new ledger cases. Branch coverage reached 97.45%. All 48 approval regression tests passed. Both compiled four-worker checks retained one reservation with zero signatures. The policy guard returned `POLICY_UNSIGNED`.
