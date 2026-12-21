@@ -1,5 +1,19 @@
 # 402x Phase 1 handoff
 
+## Security hardening at 5c79a69
+
+The wallet loader checks and reads the same descriptors for the sealed wallet, unlock file and pinned seller address. It requires nonblocking, no-follow opens, validates ownership, mode, link count and size, rejects partial reads, closes descriptors and clears temporary buffers. The route table is frozen. Approval grants and consumption now require exactly one matching row change before the transaction can advance.
+
+Focused Vitest replays caught 45 of the 100 outstanding mutations from `eeb06aa`. All unmodified controls passed. These included 16 signer, 12 network, 10 ledger and seven settlement cases. Signer checks used simulated file metadata on the original loader before the descriptor rewrite. Ledger cases covered stale grants even with a matching accounting digest, health checks, actual disposable SQLite settings and the two-request ceiling after denial. Decoder tests simulated unexpected SDK return types.
+
+Of the original 503 survivors, 448 now have focused evidence. The remaining 55 comprise 32 ledger, 13 settlement and ten network cases. Review SQLite lock timing and initialization, assumptions about required rows and strict column types, overlapping DNS checks, RPC result schemas and agreement checks. Per-ID notes and results remain local in `artifacts/5c79a693b87c984a94806c0689af398648dc0fcd/security-replay/review.json`. Production changed, so a new full run is needed for a current project score.
+
+Two fresh Stryker runs scoped to signer lines 65–125 and the role tests improved from 74 to 84 kills across 85 mutations (98.82%). The remaining local ID 42 changes the internal short-read error text. The loader deliberately masks it as `KEYSTORE_UNAVAILABLE`. Preserve this redaction.
+
+Local `npm run verify` passed 640 tests in 39 files with 98.03% branch and 97.61% line coverage. Both worker exercises retained one reservation and zero signatures. The topology check passed without services. Trust fields remain null and the guard returned `POLICY_UNSIGNED`. No live operations were performed.
+
+Independent review should exercise descriptor behavior on the target Linux mounts with disposable fixtures. The offline role tests simulate Linux file flags and ownership. Final-component no-follow checks assume trusted parent mounts. Clearing temporary buffers cannot guarantee erasure of all runtime copies. Keep the original installation keyless and signing blocked.
+
 ## Completed full mutation run and focused checks at f00fe40
 
 The full Stryker run at `eeb06aa` finished in 25 hours and 26 seconds. Its 414-test baseline scored 74.03% across 2,005 mutants. Stryker reported 1,465 killed, 503 survived, 12 uncovered, 22 runtime errors in settlement and three timeouts. The production modules are unchanged. A new full run would be needed to measure the current score.
