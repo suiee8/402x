@@ -8,10 +8,16 @@ import {
   clearSocket,
   destination,
   headersOf,
+  ROUTES,
   safeAddress,
   validateResponse,
 } from '../../packages/network/index.js';
 import { ENDPOINT } from '../../packages/shared/index.js';
+
+it('prevents runtime replacement of a pinned payment destination', () => {
+  expect(Reflect.set(ROUTES, 'paid', 'https://other.invalid')).toBe(false);
+  expect(destination(ENDPOINT, 'paid').href).toBe(ENDPOINT);
+});
 
 it('refuses to remove a regular file in place of a service socket', () => {
   const dir = mkdtempSync(join(tmpdir(), 'socket-check-'));

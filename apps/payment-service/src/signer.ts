@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import { openKey, sealedLength } from '../../../packages/wallet/index.js';
-import { lstatSync, readFileSync } from 'node:fs';
+import { closeSync, constants, fstatSync, openSync, readSync } from 'node:fs';
 import { privateKeyToAccount } from 'viem/accounts';
 import { recoverTypedDataAddress, type Hex } from 'viem';
 import { z } from 'zod';
@@ -10,6 +10,7 @@ import {
   accountAddress,
   check,
   hash32,
+  GuardError,
   type Clock,
   type Task,
 } from '../../../packages/shared/index.js';
@@ -60,42 +61,67 @@ export type Wallet = {
   address: Hex;
   signTypedData: (data: ReturnType<typeof typed>) => Promise<Hex>;
 };
+// Pin each checked file to its descriptor until all reads finish.
+function withFile<T>(path: string, size: number, use: (fd: number) => T): T {
+  const { O_RDONLY, O_NOFOLLOW, O_NONBLOCK } = constants;
+  check(O_NOFOLLOW && O_NONBLOCK && process.getuid, 'UNSAFE_KEY_PERMISSIONS');
+  const fd = openSync(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
+  try {
+    const stat = fstatSync(fd);
+    check(
+      stat.isFile() &&
+        stat.size === size &&
+        stat.nlink === 1 &&
+        stat.uid === process.getuid() &&
+        (stat.mode & 0o7777) === 0o400,
+      'UNSAFE_KEY_PERMISSIONS',
+    );
+    return use(fd);
+  } finally {
+    closeSync(fd);
+  }
+}
+function readExact(fd: number, bytes: Buffer) {
+  check(
+    readSync(fd, bytes, 0, bytes.length, 0) === bytes.length && fstatSync(fd).size === bytes.length,
+    'KEYSTORE_UNAVAILABLE',
+  );
+}
+
 export function loadWallet(p: Policy, env = process.env): Wallet {
   check(p.mode === 'testnet', 'DRY_RUN');
   check(
     !env.BUYER_PRIVATE_KEY && env.WALLET_SECRET_FILE === '/vault/buyer.key',
     'UNSAFE_SECRET_SOURCE',
   );
-  const path = env.WALLET_SECRET_FILE;
-  const pass = '/unlock/key';
-  for (const [name, size] of [
-    [path, sealedLength],
-    [pass, 32],
-  ] as const) {
-    const stat = lstatSync(name);
-    check(
-      stat.isFile() &&
-        stat.size === size &&
-        stat.nlink === 1 &&
-        stat.uid === process.getuid?.() &&
-        (stat.mode & 0o777) === 0o400,
-      'UNSAFE_KEY_PERMISSIONS',
-    );
-  }
-  const secret = readFileSync(pass);
-  let account;
+  const secret = Buffer.alloc(32);
+  const sealed = Buffer.alloc(sealedLength);
   try {
-    account = privateKeyToAccount(openKey(readFileSync(path), secret, 'buyer'));
-  } catch {
+    return withFile(env.WALLET_SECRET_FILE, sealedLength, (key) =>
+      withFile('/unlock/key', secret.length, (unlock) =>
+        withFile('/vault/seller.address', 42, (seller) => {
+          readExact(unlock, secret);
+          readExact(key, sealed);
+          const account = privateKeyToAccount(openKey(sealed, secret, 'buyer'));
+          check(account.address === p.buyer, 'WALLET_MISMATCH');
+          const recipient = Buffer.alloc(42);
+          readExact(seller, recipient);
+          check(recipient.toString('utf8') === p.recipient, 'WALLET_MISMATCH');
+          return { address: account.address, signTypedData: account.signTypedData };
+        }),
+      ),
+    );
+  } catch (error) {
+    if (
+      error instanceof GuardError &&
+      ['UNSAFE_KEY_PERMISSIONS', 'WALLET_MISMATCH'].includes(error.code)
+    )
+      throw error;
     throw Error('KEYSTORE_UNAVAILABLE');
   } finally {
     secret.fill(0);
+    sealed.fill(0);
   }
-  check(
-    account.address === p.buyer && readFileSync('/vault/seller.address', 'utf8') === p.recipient,
-    'WALLET_MISMATCH',
-  );
-  return { address: account.address, signTypedData: account.signTypedData };
 }
 export function restrictedSigner(
   p: Policy,

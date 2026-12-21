@@ -5,6 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { describe, it, expect } from 'vitest';
 import { config } from '../../packages/config/index.js';
 import { Ledger } from '../../packages/ledger/index.js';
+import { append } from '../../packages/audit/index.js';
 import { demoTask, env, nonce, policy, tx, fakeContext, plan } from '../fixtures/data.js';
 import { purchase } from '../../apps/payment-service/src/service.js';
 import { dataset } from '../../apps/seller/src/resources.js';
@@ -13,10 +14,10 @@ import { GuardError } from '../../packages/shared/index.js';
 const digest = 'b'.repeat(64);
 describe('ledger integrity and audit checkpoints', () => {
   const now = Date.parse('2026-10-02T00:00:10Z') / 1000;
-  function fixture(run: (db: Ledger, file: string) => void) {
+  function fixture(run: (db: Ledger, file: string) => void, rules = policy) {
     const dir = mkdtempSync(join(tmpdir(), 'ledger-check-'));
     const file = join(dir, 'ledger.db');
-    const db = new Ledger(file, policy, () => now, true);
+    const db = new Ledger(file, rules, () => now, true);
     try {
       run(db, file);
     } finally {
@@ -32,6 +33,104 @@ describe('ledger integrity and audit checkpoints', () => {
       connection.close();
     }
   }
+
+  it('keeps the unpaid attempt count when resuming a denied purchase', () => {
+    fixture((db, file) => {
+      const task = demoTask(now);
+      db.start(task);
+      db.claimUnpaidAttempt(task);
+      const seed = new DatabaseSync(file);
+      try {
+        seed
+          .prepare("INSERT INTO purchases VALUES(?,?,?,?,?,'CREATED',?,?)")
+          .run(
+            policy.purchaseId,
+            JSON.stringify(task),
+            policy.digest,
+            digest,
+            policy.price,
+            now,
+            now,
+          );
+        append(seed, policy, now, 'CREATED', task.taskId);
+        seed.exec("UPDATE purchases SET state='DENIED'");
+        append(seed, policy, now, 'DENIED', task.taskId);
+      } finally {
+        seed.close();
+      }
+      expect(db.state()).toBe('DENIED');
+      expect(db.start(task)).toBeNull();
+      db.claimUnpaidAttempt(task);
+      expect(() => db.claimUnpaidAttempt(task)).toThrow('UNPAID_ATTEMPT_LIMIT');
+      expect(db.reserve(task, digest, 1000n, 2000n)).toBe(true);
+      expect(db.status()).toMatchObject({ state: 'RESERVED', exposure: '1000' });
+      expect(
+        db.log().filter((event) => (event as { event: string }).event === 'UNPAID_REQUEST'),
+      ).toHaveLength(2);
+    });
+  });
+
+  it.each([0, 1])(
+    'rejects a stale unconsumed grant in RESERVED with authorized=%i',
+    (authorized) => {
+      const rules = { ...policy, threshold: 0n };
+      fixture((db, file) => {
+        const task = demoTask(now);
+        expect(db.reserve(task, digest, 1000n, 2000n)).toBe(false);
+        const binding = db.pending()?.binding ?? '';
+        db.approve(binding);
+        expect(db.reserve(task, digest, 1000n, 2000n)).toBe(true);
+        // Model an inconsistent persisted grant with a matching accounting digest.
+        const seed = new DatabaseSync(file);
+        try {
+          seed.prepare('UPDATE approvals SET authorized=?,consumed=0').run(authorized);
+          append(seed, rules, now, 'REVIEW_REQUIRED', task.taskId);
+        } finally {
+          seed.close();
+        }
+        const before = db.integrity();
+        expect(db.pending()).toBeNull();
+        expect(() => db.approve(binding)).toThrow('INVALID_APPROVAL');
+        expect(() => db.beginSigning(task, nonce, now + 60, 1n)).toThrow('APPROVAL_EXPIRED');
+        expect(() => db.authorization()).toThrow('NO_AUTHORIZATION');
+        expect(db.integrity()).toEqual(before);
+        expect(db.state()).toBe('RESERVED');
+      }, rules);
+    },
+  );
+
+  it('rolls back approval and reservation when the database ignores a grant or consumption', () => {
+    fixture(
+      (db, file) => {
+        const task = demoTask(now);
+        expect(db.reserve(task, digest, 1000n, 2000n)).toBe(false);
+        const binding = db.pending()?.binding ?? '';
+        const pending = db.integrity();
+        edit(
+          file,
+          'CREATE TRIGGER skip_grant BEFORE UPDATE OF authorized ON approvals BEGIN SELECT RAISE(IGNORE); END',
+        );
+        expect(() => db.approve(binding)).toThrow('INVALID_APPROVAL');
+        expect(db.integrity()).toEqual(pending);
+        expect(db.pending()).toMatchObject({ binding, authorized: false });
+        edit(file, 'DROP TRIGGER skip_grant');
+        db.approve(binding);
+        const approved = db.integrity();
+        edit(
+          file,
+          'CREATE TRIGGER skip_consume BEFORE UPDATE OF consumed ON approvals BEGIN SELECT RAISE(IGNORE); END',
+        );
+        expect(() => db.reserve(task, digest, 1000n, 2000n)).toThrow('INVALID_APPROVAL');
+        expect(db.status()).toMatchObject({ state: 'APPROVED', exposure: '0' });
+        expect(db.integrity()).toEqual(approved);
+        expect(db.pending()).toMatchObject({ binding, authorized: true });
+        edit(file, 'DROP TRIGGER skip_consume');
+        expect(db.reserve(task, digest, 1000n, 2000n)).toBe(true);
+        expect(db.pending()).toBeNull();
+      },
+      { ...policy, threshold: 0n },
+    );
+  });
 
   it('reads exact historical and current checkpoints without granting write access', () => {
     fixture((db, file) => {
@@ -104,6 +203,14 @@ describe('ledger integrity and audit checkpoints', () => {
       });
     },
   );
+
+  it('rejects a health check when the clock checkpoint changes outside the audit chain', () => {
+    fixture((db, file) => {
+      db.assertHealthy();
+      edit(file, 'UPDATE control SET lastTime=lastTime+1');
+      expect(() => db.assertHealthy()).toThrow('ACCOUNTING_MISMATCH');
+    });
+  });
 
   it('refuses an unrecognized persisted purchase state', () => {
     fixture((db, file) => {

@@ -6,7 +6,7 @@ import ipaddr from 'ipaddr.js';
 import { FACILITATOR, RPC, WITNESS } from '../config/index.js';
 import { check, GuardError, ENDPOINT, ORIGIN, utf8 } from '../shared/index.js';
 
-export const ROUTES = {
+export const ROUTES = Object.freeze({
   health: ORIGIN + '/health',
   catalog: ORIGIN + '/catalog',
   paid: ENDPOINT,
@@ -15,7 +15,7 @@ export const ROUTES = {
   settle: FACILITATOR + '/settle',
   rpc: RPC + '/',
   witness: WITNESS + '/',
-} as const;
+} as const);
 export type Route = keyof typeof ROUTES;
 export type Reply = { status: number; headers: Record<string, string>; body: string };
 export type Transport = (

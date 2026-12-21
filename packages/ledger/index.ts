@@ -402,7 +402,12 @@ export class Ledger {
           approvalBinding(this.p, a.task, r.challenge, a.expires) === binding,
         'APPROVAL_MISMATCH',
       );
-      this.db.prepare('UPDATE approvals SET authorized=1 WHERE id=?').run(this.p.purchaseId);
+      const grant = this.db
+        .prepare(
+          'UPDATE approvals SET authorized=1 WHERE id=? AND binding=? AND authorized=0 AND consumed=0',
+        )
+        .run(this.p.purchaseId, binding);
+      check(grant.changes === 1, 'INVALID_APPROVAL');
       this.transition('APPROVED');
     });
   }
@@ -471,7 +476,12 @@ export class Ledger {
             a.binding === approvalBinding(p, task, challenge, a.expires),
           'INVALID_APPROVAL',
         );
-        this.db.prepare('UPDATE approvals SET consumed=1 WHERE id=?').run(id);
+        const consumed = this.db
+          .prepare(
+            'UPDATE approvals SET consumed=1 WHERE id=? AND binding=? AND authorized=1 AND consumed=0',
+          )
+          .run(id, a.binding);
+        check(consumed.changes === 1, 'INVALID_APPROVAL');
       }
       this.db
         .prepare('INSERT INTO reservations(id,amount,reservedAt) VALUES(?,?,?)')

@@ -1,6 +1,6 @@
 import { encodeAbiParameters, keccak256, numberToHex, pad, parseAbiParameters, toHex } from 'viem';
 import { ZodError } from 'zod';
-import { expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { x402HTTPClient } from '@x402/fetch';
 import {
   BaseReader,
@@ -21,6 +21,23 @@ import {
   seller,
   tx,
 } from '../fixtures/data.js';
+
+// Exercise unexpected SDK return types without changing any RPC response bytes.
+const decoderFaults = vi.hoisted(() => new Map<string, unknown>());
+vi.mock('viem', async (original) => {
+  const sdk = await original<typeof import('viem')>();
+  return {
+    ...sdk,
+    decodeFunctionResult(input: Parameters<typeof sdk.decodeFunctionResult>[0]) {
+      const name = input.functionName;
+      if (name && decoderFaults.has(name)) return decoderFaults.get(name);
+      return sdk.decodeFunctionResult(input);
+    },
+  };
+});
+afterEach(() => {
+  decoderFaults.clear();
+});
 
 const transfer = {
   address: TOKEN,
@@ -79,6 +96,19 @@ function preflight(code: string) {
 }
 it('accepts the independently encoded Base Sepolia USDC domain and multi-byte contract code', async () => {
   await expect(preflight('0x60ff')).resolves.toStrictEqual({ balance: 5000n, height: 2748n });
+});
+it.each([5000, '5000', -1n])('rejects an invalid decoded balance %#', async (balance) => {
+  decoderFaults.set('balanceOf', balance);
+  await expect(preflight('0x60ff')).rejects.toThrow('INVALID_BALANCE');
+});
+it.each([0, 'false', null])('requires a boolean decoded nonce state %#', async (state) => {
+  decoderFaults.set('authorizationState', state);
+  const reader = new BaseReader(async (_route, options) => {
+    const { id } = options?.payload as { id: number };
+    const body = JSON.stringify({ jsonrpc: '2.0', id, result: numberToHex(0, { size: 32 }) });
+    return { status: 200, headers: {}, body };
+  }, policy);
+  await expect(reader.unused(nonce)).rejects.toThrow('INVALID_AUTHORIZATION_STATE');
 });
 it.each(['60ff', '0x0ff', '0x60ff!', '0x!60ff', '0x60ff0'])(
   'rejects malformed contract bytecode %s before accepting metadata',
