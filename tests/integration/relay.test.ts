@@ -1,13 +1,17 @@
 import { afterEach, it, expect, vi } from 'vitest';
 import { EventEmitter } from 'node:events';
 import { Readable } from 'node:stream';
-import { transport } from '../../packages/network/index.js';
+import { clearSocket, transport } from '../../packages/network/index.js';
 
 const posts = vi.hoisted(() => vi.fn());
 const readCert = vi.hoisted(() => vi.fn(() => Buffer.from('fixture CA')));
+const unlink = vi.hoisted(() => vi.fn());
 vi.mock('node:fs', async (original) => ({
   ...(await original<typeof import('node:fs')>()),
   readFileSync: readCert,
+  existsSync: () => true,
+  lstatSync: () => ({ isSocket: () => true }),
+  unlinkSync: unlink,
 }));
 function response() {
   return Object.assign(Readable.from([Buffer.from('{}')], { autoDestroy: false }), {
@@ -98,6 +102,23 @@ it('uses the default seller trust file and socket for the paid GET without a req
     headers: { 'PAYMENT-SIGNATURE': 'fixture' },
   });
   expect(exchange.mock.calls[0]?.[2]).toBeUndefined();
+});
+
+it('removes the verified stale socket at the requested path', () => {
+  clearSocket('/fixture/stale.sock');
+  expect(unlink).toHaveBeenCalledExactlyOnceWith('/fixture/stale.sock');
+});
+
+it.each(['caller', 'deadline'])('forwards cancellation from the %s to HTTPS', async (source) => {
+  const caller = new AbortController();
+  const deadline = new AbortController();
+  vi.spyOn(AbortSignal, 'timeout').mockReturnValue(deadline.signal);
+  await transport(Buffer.from('unused'))('health', { signal: caller.signal });
+  const signal = posts.mock.calls[0]?.[0].signal as AbortSignal;
+  expect(signal.aborted).toBe(false);
+  const reason = new Error(source);
+  (source === 'caller' ? caller : deadline).abort(reason);
+  expect(signal.reason).toBe(reason);
 });
 
 it('extends the request deadline only for authorized delivery and settlement', async () => {
