@@ -179,5 +179,5 @@ if (open || contested)
 
 console.log('## Debian testing comparison (amd64 only)');
 console.log(
-  'The [GCC 16 tracker](https://security-tracker.debian.org/tracker/source-package/gcc-16) lists six reviewed IDs as resolved. CVE-2026-115455 remains open there despite a verified GCC 16 backport and an identical Debian 16.2.0-8 development header. Node was not recompiled. Both glibc records remain open. No Debian result changes the shipping image assessment.',
+  'The [GCC 16 tracker](https://security-tracker.debian.org/tracker/source-package/gcc-16) lists all seven reviewed IDs as resolved, including CVE-2026-115455. The Debian development header comparison cannot establish which header built Node. Both glibc records remain open. The shipping image assessment is unchanged.',
 );

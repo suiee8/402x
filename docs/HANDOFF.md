@@ -1,5 +1,9 @@
 # 402x Phase 1 handoff
 
+## Debian tracker refresh after 9ada335
+
+The [Phase 1 job](https://github.com/suiee8/402x/actions/runs/50807500925) expected an open GCC 16 issue. Debian now lists all seven reviewed IDs under resolved issues and omits the empty open section. The revised check requires each ID in the resolved section and rejects conflicting listings elsewhere. The current page and six local variants passed the expected acceptance and rejection checks. This changes only the Debian comparison. Shipping evidence and independent review remain open.
+
 ## Local verification at cfc3633
 
 With Node 26.15.1 and npm 11.21.3, `npm run verify` passed 677 tests in 40 files. Coverage reached 98.20% of branches and 97.63% of lines. Both compiled four-worker exercises retained one reservation and produced zero signatures. The lock check confirmed 274 integrity pins.

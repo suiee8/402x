@@ -126,13 +126,17 @@ assert(!includesCommit('gcc', backport), 'Reassess the installed GCC source');
 // Reconcile only the recorded IDs, keeping the Debian verdict separate from Wolfi.
 const tracker = 'https://security-tracker.debian.org/tracker/';
 const page = fetchText(tracker + 'source-package/gcc-16');
-const [active, resolved] = page.split('<h2>Resolved issues</h2>');
-const open = active.split('<h2>Open issues</h2>')[1];
-assert(open && resolved);
+// Debian omits the open section when no issues remain. Require positive
+// evidence for each reviewed ID inside the resolved section itself.
+const heading = '<h2>Resolved issues</h2>';
+const sections = page.split(heading);
+assert.equal(sections.length, 2, 'Expected one Debian resolved issues section');
+const resolved = sections[1].split('<h2>')[0];
+const other = sections[0] + sections[1].slice(resolved.length);
 for (const id of Object.keys(gcc)) {
   const link = '/tracker/' + id + '"';
-  assert.equal(open.includes(link), id === 'CVE-2026-115455', id);
-  assert.equal(resolved.includes(link), id !== 'CVE-2026-115455', id);
+  assert(resolved.includes(link), id + ' missing from Debian resolved issues');
+  assert(!other.includes(link), id + ' also listed outside Debian resolved issues');
 }
 for (const id of ['CVE-2018-20796', 'CVE-2026-146837']) {
   const text = fetchText(tracker + id)
