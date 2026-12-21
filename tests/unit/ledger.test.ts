@@ -11,6 +11,129 @@ import { dataset } from '../../apps/seller/src/resources.js';
 import { GuardError } from '../../packages/shared/index.js';
 
 const digest = 'b'.repeat(64);
+describe('ledger integrity and audit checkpoints', () => {
+  const now = Date.parse('2026-10-02T00:00:10Z') / 1000;
+  function fixture(run: (db: Ledger, file: string) => void) {
+    const dir = mkdtempSync(join(tmpdir(), 'ledger-check-'));
+    const file = join(dir, 'ledger.db');
+    const db = new Ledger(file, policy, () => now, true);
+    try {
+      run(db, file);
+    } finally {
+      db.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+  function edit(file: string, sql: string) {
+    const connection = new DatabaseSync(file);
+    try {
+      connection.exec(sql);
+    } finally {
+      connection.close();
+    }
+  }
+
+  it('reads exact historical and current checkpoints without granting write access', () => {
+    fixture((db, file) => {
+      const initial = db.integrity();
+      const task = demoTask(now);
+      db.record('REVIEW_REQUIRED', task);
+      const current = db.integrity();
+      expect(current.events).toBe(2);
+      const reader = new Ledger(file, policy, () => now, false, true);
+      try {
+        expect(reader.auditAt(0)).toBeUndefined();
+        expect(reader.auditAt(1)).toBe(initial.head);
+        expect(reader.auditAt(2)).toBe(current.head);
+        expect(reader.auditAt(3)).toBeUndefined();
+        expect(reader.log()).toMatchObject([
+          { event: 'INITIALIZED', taskId: null },
+          { event: 'REVIEW_REQUIRED', taskId: task.taskId },
+        ]);
+        expect(() => reader.record('REVIEW_REQUIRED')).toThrow('LEDGER_READ_ONLY');
+        expect(db.integrity()).toEqual(current);
+      } finally {
+        reader.close();
+      }
+    });
+  });
+
+  it('refuses to initialize a read-only in-memory ledger', () => {
+    expect(() => new Ledger(':memory:', policy, () => now, true, true).close()).toThrow(
+      'LEDGER_UNINITIALIZED',
+    );
+  });
+
+  it.each(['buyer', 'recipient'] as const)('rejects a different %s on reopen', (field) => {
+    fixture((db, file) => {
+      const before = db.integrity();
+      const changed = { ...policy, [field]: field === 'buyer' ? policy.recipient : policy.buyer };
+      expect(() => new Ledger(file, changed).close()).toThrow('LEDGER_BINDING');
+      expect(db.integrity()).toEqual(before);
+    });
+  });
+
+  it.each([
+    ['ACCOUNTING_MISMATCH', 'UPDATE control SET halted=1', 'UPDATE control SET halted=0'],
+    [
+      'LEDGER_CORRUPT',
+      "PRAGMA foreign_keys=OFF; INSERT INTO reservations VALUES('orphan',1,1,NULL,NULL)",
+      "DELETE FROM reservations WHERE id='orphan'",
+    ],
+    [
+      'LEDGER_CORRUPT',
+      'PRAGMA ignore_check_constraints=ON; UPDATE control SET halted=2',
+      'UPDATE control SET halted=0',
+    ],
+    [
+      'AUDIT_INTEGRITY',
+      "DROP TRIGGER audit_immutable; UPDATE audit SET prev='broken'",
+      'UPDATE audit SET prev=lower(hex(zeroblob(32)))',
+    ],
+  ])(
+    'blocks log reads on %s and keeps writes disabled after external repair %#',
+    (code, damage, repair) => {
+      fixture((db, file) => {
+        const before = db.integrity();
+        edit(file, damage);
+        expect(() => db.log()).toThrow(code);
+        edit(file, repair);
+        expect(db.integrity()).toEqual(before);
+        expect(() => db.record('REVIEW_REQUIRED')).toThrow(code);
+        expect(db.integrity()).toEqual(before);
+      });
+    },
+  );
+
+  it('refuses an unrecognized persisted purchase state', () => {
+    fixture((db, file) => {
+      db.reserve(demoTask(now), digest, 1000n, 5000n);
+      edit(file, "PRAGMA ignore_check_constraints=ON; UPDATE purchases SET state='UNRECOGNIZED'");
+      expect(() => db.state()).toThrow('CORRUPT_STATE');
+    });
+  });
+
+  it('rejects skipped signing and rolls back a transition ignored by the database', () => {
+    fixture((db, file) => {
+      const task = demoTask(now);
+      db.reserve(task, digest, 1000n, 5000n);
+      const before = db.integrity();
+      expect(() => db.signed()).toThrow('INVALID_TRANSITION');
+      expect(db.integrity()).toEqual(before);
+      edit(
+        file,
+        'CREATE TRIGGER skip_transition BEFORE UPDATE OF state ON purchases BEGIN SELECT RAISE(IGNORE); END',
+      );
+      expect(() => db.beginSigning(task, nonce, now + 60, 10n)).toThrow('TRANSITION_CONFLICT');
+      expect(db.state()).toBe('RESERVED');
+      expect(db.integrity()).toEqual(before);
+      edit(file, 'DROP TRIGGER skip_transition');
+      db.beginSigning(task, nonce, now + 60, 10n);
+      expect(db.state()).toBe('SIGNING');
+    });
+  });
+});
+
 describe('settlement and failure accounting', () => {
   const now = Date.parse('2026-10-02T00:00:10Z') / 1000;
   function pending(current = { ...policy }) {
@@ -551,6 +674,8 @@ describe('operator controls', () => {
     now += 60;
     db.start(demoTask(now));
     now -= 5;
+    expect(() => db.start(demoTask(now))).toThrow('CLOCK_ROLLBACK');
+    now += 10;
     expect(() => db.start(demoTask(now))).toThrow('CLOCK_ROLLBACK');
     db.close();
   });
