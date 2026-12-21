@@ -7,6 +7,30 @@ import { sellerApp } from '../../apps/seller/src/routes.js';
 import { dataset } from '../../apps/seller/src/resources.js';
 import { validateChallenge } from '../../apps/payment-service/src/challenge.js';
 
+it.each([0n, 999n])(
+  'refuses a balance of %s before reserving or loading the wallet',
+  async (balance) => {
+    const ctx = fakeContext();
+    const wallet = vi.spyOn(ctx, 'wallet');
+    ctx.chain.preflight = async () => ({ balance, height: 10n });
+    try {
+      await expect(purchase(ctx, demoTask(), plan)).rejects.toThrow('INSUFFICIENT_BALANCE');
+      expect(wallet).not.toHaveBeenCalled();
+      expect(ctx.counts).toEqual({ sign: 0, submit: 0, reads: 1, settles: 0 });
+      expect(ctx.ledger.status()).toMatchObject({
+        state: null,
+        tx: null,
+        approval: null,
+        exposure: '0',
+        unresolved: false,
+      });
+      expect(ctx.ledger.alerts()[0]?.event).toBe('INSUFFICIENT_BALANCE');
+    } finally {
+      ctx.ledger.close();
+    }
+  },
+);
+
 it('limits the whole seller before signed admission and reopens only the expired slots', async () => {
   const ctx = fakeContext();
   const journal = new SellerJournal(':memory:');

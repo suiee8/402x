@@ -1,4 +1,4 @@
-import { DatabaseSync } from 'node:sqlite';
+import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import { existsSync, readFileSync } from 'node:fs';
 import type { Policy } from '../config/index.js';
 import { evaluate, validTask } from '../policy/index.js';
@@ -86,9 +86,12 @@ export class Ledger {
       if (fresh) {
         this.transaction(() => {
           this.db.exec(readFileSync('migrations/001-buyer.sql', 'utf8'));
-          this.db
-            .prepare('INSERT INTO control(id,buyer,seller,lastTime,version) VALUES(1,?,?,?,1)')
-            .run(policy.buyer, policy.recipient, this.time());
+          this.writeOne(
+            'INSERT INTO control(id,buyer,seller,lastTime,version) VALUES(1,?,?,?,1)',
+            policy.buyer,
+            policy.recipient,
+            this.time(),
+          );
           append(this.db, policy, this.time(), 'INITIALIZED');
         }, 'initialize');
       }
@@ -101,6 +104,9 @@ export class Ledger {
   }
   close() {
     this.db.close();
+  }
+  private writeOne(sql: string, ...values: SQLInputValue[]) {
+    check(this.db.prepare(sql).run(...values).changes === 1, 'LEDGER_CORRUPT');
   }
   auditAt(events: number) {
     return this.transaction(() => {
@@ -256,15 +262,42 @@ export class Ledger {
     check(write.changes === 1 && this.control().halted === value, 'LEDGER_CORRUPT');
   }
   stop() {
-    this.transaction(() => {
+    const cancelled = this.transaction(() => {
       this.setHalted(1);
-      this.cancelUnsigned();
+      // Keep the halt if cleanup fails partway through. Never commit partial
+      // cleanup or continue after SQLite has rolled back the outer transaction.
+      this.db.exec('SAVEPOINT cancel_unsigned');
+      let ok = false;
+      try {
+        this.cancelUnsigned();
+        ok = true;
+      } catch (error) {
+        if (!this.db.isTransaction) throw error;
+        this.db.exec('ROLLBACK TO cancel_unsigned');
+      }
+      this.db.exec('RELEASE cancel_unsigned');
       append(this.db, this.p, this.time(), 'EMERGENCY_STOP');
+      return ok;
     });
+    if (!cancelled) {
+      this.degraded = 'LEDGER_CORRUPT';
+      throw new GuardError('LEDGER_CORRUPT');
+    }
   }
   resume() {
     this.transaction(() => {
-      check(!this.status().unresolved, 'RECONCILIATION_REQUIRED');
+      // The halt is shared by all purchases, even when the operator's
+      // selected purchase has no outstanding work.
+      check(
+        !this.db.prepare('SELECT 1 FROM reservations WHERE settledDay IS NULL LIMIT 1').get() &&
+          (this.control().halted === 0 ||
+            !this.db
+              .prepare(
+                "SELECT 1 FROM purchases WHERE state IN ('APPROVAL_PENDING','APPROVED') LIMIT 1",
+              )
+              .get()),
+        'RECONCILIATION_REQUIRED',
+      );
       this.setHalted(0);
       this.checkOpen();
       append(this.db, this.p, this.time(), 'OPERATOR_RESUME');
@@ -272,11 +305,14 @@ export class Ledger {
   }
   private cancelUnsigned() {
     const s = this.state();
-    if (s === 'APPROVAL_PENDING' || s === 'APPROVED' || s === 'RESERVED') {
-      this.db.prepare('UPDATE approvals SET consumed=1 WHERE id=?').run(this.p.purchaseId);
-      this.db.prepare('DELETE FROM reservations WHERE id=? AND tx IS NULL').run(this.p.purchaseId);
-      this.transition('CANCELLED');
-    }
+    if (s !== 'APPROVAL_PENDING' && s !== 'APPROVED' && s !== 'RESERVED') return;
+    // A reservation already consumed its approval, if one was required.
+    const sql =
+      s === 'RESERVED'
+        ? 'DELETE FROM reservations WHERE id=? AND tx IS NULL'
+        : 'UPDATE approvals SET consumed=1 WHERE id=? AND consumed=0';
+    this.writeOne(sql, this.p.purchaseId);
+    this.transition('CANCELLED');
   }
   cancel() {
     this.transaction(() => {
@@ -328,7 +364,7 @@ export class Ledger {
         );
       const count = this.db.prepare('SELECT count(*) n FROM attempts WHERE ts>?').get(now - 60);
       check(typeof count?.n === 'number' && count.n < 5, 'RATE_LIMIT');
-      this.db.prepare('INSERT INTO attempts(ts,purchase) VALUES(?,?)').run(now, p.purchaseId);
+      this.writeOne('INSERT INTO attempts(ts,purchase) VALUES(?,?)', now, p.purchaseId);
       append(this.db, p, now, 'DISCOVERY', task.taskId);
       return null;
     });
@@ -455,16 +491,26 @@ export class Ledger {
             )
             .run(id, id);
         }
-        this.db
-          .prepare("INSERT INTO purchases VALUES(?,?,?,?,?,'CREATED',?,?)")
-          .run(id, JSON.stringify(task), p.digest, challenge, amount, now, now);
+        this.writeOne(
+          "INSERT INTO purchases VALUES(?,?,?,?,?,'CREATED',?,?)",
+          id,
+          JSON.stringify(task),
+          p.digest,
+          challenge,
+          amount,
+          now,
+          now,
+        );
         append(this.db, p, now, 'CREATED', task.taskId, null, undefined, this.lastRelease());
         this.transition('CHALLENGE_VALIDATED');
         if (decision.approvalRequired) {
           const expires = Math.min(now + 90, task.deadline);
-          this.db
-            .prepare('INSERT INTO approvals(id,binding,expires) VALUES(?,?,?)')
-            .run(id, approvalBinding(p, task, challenge, expires), expires);
+          this.writeOne(
+            'INSERT INTO approvals(id,binding,expires) VALUES(?,?,?)',
+            id,
+            approvalBinding(p, task, challenge, expires),
+            expires,
+          );
           this.transition('APPROVAL_PENDING');
           return false;
         }
@@ -492,9 +538,12 @@ export class Ledger {
           .run(id, a.binding);
         check(consumed.changes === 1, 'INVALID_APPROVAL');
       }
-      this.db
-        .prepare('INSERT INTO reservations(id,amount,reservedAt) VALUES(?,?,?)')
-        .run(id, amount, now);
+      this.writeOne(
+        'INSERT INTO reservations(id,amount,reservedAt) VALUES(?,?,?)',
+        id,
+        amount,
+        now,
+      );
       this.transition('RESERVED');
       return true;
     });
@@ -533,9 +582,13 @@ export class Ledger {
         'NONCE_RETIRED',
       );
       check(expiry > now + 6 && expiry <= now + 60 && startBlock >= 0n, 'INVALID_EXPIRY');
-      this.db
-        .prepare('INSERT INTO authorizations(nonce,id,expiry,startBlock) VALUES(?,?,?,?)')
-        .run(hash32.parse(nonce).toLowerCase(), this.p.purchaseId, expiry, String(startBlock));
+      this.writeOne(
+        'INSERT INTO authorizations(nonce,id,expiry,startBlock) VALUES(?,?,?,?)',
+        hash32.parse(nonce).toLowerCase(),
+        this.p.purchaseId,
+        expiry,
+        String(startBlock),
+      );
       this.transition('SIGNING');
     });
   }
@@ -660,9 +713,11 @@ export class Ledger {
   }
   pendingSettlement(tx: string) {
     this.transaction(() => {
-      this.db
-        .prepare('UPDATE authorizations SET txHint=? WHERE id=?')
-        .run(hash32.parse(tx), this.p.purchaseId);
+      this.writeOne(
+        'UPDATE authorizations SET txHint=? WHERE id=?',
+        hash32.parse(tx),
+        this.p.purchaseId,
+      );
       this.transition('SETTLEMENT_PENDING');
     });
   }
@@ -694,7 +749,7 @@ export class Ledger {
       const s = this.state();
       if (s && this.task().taskId === task.taskId) {
         if (s === 'RESERVED') {
-          this.db.prepare('DELETE FROM reservations WHERE id=?').run(this.p.purchaseId);
+          this.writeOne('DELETE FROM reservations WHERE id=?', this.p.purchaseId);
           this.transition('FAILED_BEFORE_SIGNING');
         } else if (code === 'RPC_DISAGREEMENT' && allowedTransition(s, 'RECONCILIATION_REQUIRED'))
           this.transition('RECONCILIATION_REQUIRED');
@@ -730,9 +785,7 @@ export class Ledger {
         return;
       }
       const body = JSON.stringify(weather.parse(data));
-      this.db
-        .prepare('INSERT INTO deliveries VALUES(?,?,?)')
-        .run(this.p.purchaseId, body, sha256(body));
+      this.writeOne('INSERT INTO deliveries VALUES(?,?,?)', this.p.purchaseId, body, sha256(body));
       this.transition('DELIVERY_VALIDATED');
       this.transition('COMPLETED');
     });

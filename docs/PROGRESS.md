@@ -2,6 +2,8 @@
 
 ## Current local evidence
 
+The [ledger review](HANDOFF.md#local-ledger-checks-following-48a17bd) passed 699 tests in 40 files. Resume checks all purchases sharing the halt. See [cases 3 through 10](TESTNET_SETUP.md#readiness-for-cases-3-through-10) for the outstanding live requirements.
+
 At [checkpoint cfc3633](HANDOFF.md#local-verification-at-cfc3633), the offline gate passed 677 tests in 40 files. Branch coverage was 98.20% and line coverage was 97.63%. Both worker exercises retained one reservation and produced zero signatures. Hosted runs apply only to their recorded commits.
 
 The original weather purchase is complete. Leave the legacy installation keyless. Signing, release and anchor enrollment remain blocked. Mainnet remains disabled.

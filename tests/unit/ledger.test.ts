@@ -34,6 +34,195 @@ describe('ledger integrity and audit checkpoints', () => {
     }
   }
 
+  it.each([
+    ['attempts', 'INSERT'],
+    ['purchases', 'INSERT'],
+    ['approvals', 'INSERT'],
+    ['reservations', 'INSERT'],
+    ['authorizations', 'INSERT'],
+    ['authorizations', 'UPDATE'],
+    ['deliveries', 'INSERT'],
+    ['reservations', 'DELETE'],
+    ['approvals', 'UPDATE'],
+  ] as const)('rolls back an ignored %s %s before advancing the purchase', (table, action) => {
+    fixture(
+      (db, file) => {
+        const task = demoTask(now);
+        const reserve = () => db.reserve(task, digest, 1000n, 2000n);
+        let run: () => unknown = reserve;
+        if (table === 'attempts') run = () => db.start(task);
+        if (action === 'DELETE' || (table === 'approvals' && action === 'UPDATE')) {
+          reserve();
+          run = () => db.cancel();
+        }
+        if (table === 'authorizations' || table === 'deliveries') {
+          reserve();
+          run = () => db.beginSigning(task, nonce, now + 60, 10n);
+          if (action === 'UPDATE' || table === 'deliveries') {
+            run();
+            db.signed();
+            db.submitting(task, nonce);
+            run = () => db.pendingSettlement(tx);
+          }
+          if (table === 'deliveries') {
+            run();
+            db.settled(tx, now);
+            run = () => db.deliver(dataset);
+          }
+        }
+        const before = db.integrity();
+        const status = db.status();
+        edit(
+          file,
+          `CREATE TRIGGER skip_write BEFORE ${action} ON ${table} BEGIN SELECT RAISE(IGNORE); END`,
+        );
+        expect(run).toThrow('LEDGER_CORRUPT');
+        expect(db.integrity()).toEqual(before);
+        expect(db.status()).toEqual(status);
+        expect(() => db.record('REVIEW_REQUIRED')).toThrow('LEDGER_CORRUPT');
+      },
+      table === 'approvals' ? { ...policy, threshold: 0n } : policy,
+    );
+  });
+
+  it('preserves the hold if cleanup before signing fails', () => {
+    fixture((db, file) => {
+      const task = demoTask(now);
+      db.reserve(task, digest, 1000n, 2000n);
+      const before = db.integrity();
+      edit(
+        file,
+        'CREATE TRIGGER skip_delete BEFORE DELETE ON reservations BEGIN SELECT RAISE(IGNORE); END',
+      );
+      expect(() => db.failure(task, 'KEYSTORE_UNAVAILABLE')).toThrow('LEDGER_CORRUPT');
+      expect(db.status()).toMatchObject({ state: 'RESERVED', unresolved: true, exposure: '1000' });
+      expect(db.integrity()).toEqual(before);
+    });
+  });
+
+  it('cancels an approved unsigned task once and rejects a second cancellation', () => {
+    fixture(
+      (db) => {
+        db.reserve(demoTask(now), digest, 1000n, 2000n);
+        db.approve(db.pending()?.binding ?? '');
+        db.cancel();
+        expect(db.status()).toMatchObject({ state: 'CANCELLED', approval: null, exposure: '0' });
+        const before = db.integrity();
+        expect(() => db.cancel()).toThrow('CANNOT_CANCEL');
+        expect(db.integrity()).toEqual(before);
+      },
+      { ...policy, threshold: 0n },
+    );
+  });
+
+  it.each(['RESERVED', 'APPROVAL_PENDING', 'APPROVED'] as const)(
+    'blocks a global resume from another purchase while %s remains',
+    (state) => {
+      const rules = state === 'RESERVED' ? policy : { ...policy, threshold: 0n };
+      fixture((db, file) => {
+        db.reserve(demoTask(now), digest, 1000n, 2000n);
+        if (state === 'APPROVED') db.approve(db.pending()?.binding ?? '');
+        const other = new Ledger(file, { ...rules, purchaseId: '2'.repeat(64) }, () => now);
+        try {
+          other.stop();
+          const before = db.integrity();
+          expect(() => other.resume()).toThrow('RECONCILIATION_REQUIRED');
+          expect(db.integrity()).toEqual(before);
+          expect(db.status()).toMatchObject({ halted: true, state });
+          db.stop();
+          other.resume();
+          expect(db.status()).toMatchObject({ halted: false, state: 'CANCELLED' });
+        } finally {
+          other.close();
+        }
+      }, rules);
+    },
+  );
+
+  it('does not clear a halt when the clock moves behind the persisted checkpoint', () => {
+    let clock = now;
+    const db = new Ledger(':memory:', policy, () => clock);
+    try {
+      db.stop();
+      const before = db.integrity();
+      clock--;
+      expect(() => db.resume()).toThrow('CLOCK_ROLLBACK');
+      expect(db.status().halted).toBe(true);
+      expect(db.integrity()).toEqual(before);
+    } finally {
+      db.close();
+    }
+  });
+
+  it('reports a failed halt if SQLite rolls back the entire transaction', () => {
+    fixture((db, file) => {
+      db.reserve(demoTask(now), digest, 1000n, 2000n);
+      const before = db.integrity();
+      edit(
+        file,
+        "CREATE TRIGGER rollback_stop BEFORE DELETE ON reservations BEGIN SELECT RAISE(ROLLBACK, 'storage failure'); END",
+      );
+      expect(() => db.stop()).toThrow('storage failure');
+      expect(db.status()).toMatchObject({ halted: false, state: 'RESERVED', exposure: '1000' });
+      expect(db.integrity()).toEqual(before);
+      expect(() => db.record('REVIEW_REQUIRED')).toThrow('LEDGER_READ_ONLY');
+    });
+  });
+
+  it('rolls back a partial cancellation without undoing the emergency stop', () => {
+    fixture((db, file) => {
+      db.reserve(demoTask(now), digest, 1000n, 2000n);
+      edit(
+        file,
+        'CREATE TRIGGER skip_transition BEFORE UPDATE OF state ON purchases BEGIN SELECT RAISE(IGNORE); END',
+      );
+      expect(() => db.stop()).toThrow('LEDGER_CORRUPT');
+      expect(db.status()).toMatchObject({
+        halted: true,
+        state: 'RESERVED',
+        unresolved: true,
+        exposure: '1000',
+      });
+      expect(db.log().at(-1)).toMatchObject({ event: 'EMERGENCY_STOP', state: 'RESERVED' });
+    });
+  });
+
+  it.each(['RESERVED', 'APPROVAL_PENDING', 'APPROVED'] as const)(
+    'keeps the emergency halt active when %s cannot be cancelled',
+    (state) => {
+      const reserved = state === 'RESERVED';
+      const rules = reserved ? policy : { ...policy, threshold: 0n };
+      fixture((db, file) => {
+        db.reserve(demoTask(now), digest, 1000n, 2000n);
+        if (state === 'APPROVED') db.approve(db.pending()?.binding ?? '');
+        const action = reserved ? 'DELETE ON reservations' : 'UPDATE ON approvals';
+        edit(file, `CREATE TRIGGER skip_delete BEFORE ${action} BEGIN SELECT RAISE(IGNORE); END`);
+        expect(() => db.stop()).toThrow('LEDGER_CORRUPT');
+        expect(db.status()).toMatchObject({
+          halted: true,
+          state,
+          unresolved: reserved,
+          exposure: reserved ? '1000' : '0',
+        });
+        expect(() => db.record('REVIEW_REQUIRED')).toThrow('LEDGER_CORRUPT');
+        const reopened = new Ledger(file, rules, () => now);
+        try {
+          expect(reopened.status().halted).toBe(true);
+          expect(() => reopened.resume()).toThrow('RECONCILIATION_REQUIRED');
+          edit(file, 'DROP TRIGGER skip_delete');
+          reopened.stop();
+          expect(reopened.status()).toMatchObject({
+            halted: true,
+            state: 'CANCELLED',
+            exposure: '0',
+          });
+        } finally {
+          reopened.close();
+        }
+      }, rules);
+    },
+  );
+
   it.each(['stop', 'repeat stop', 'resume', 'clock'] as const)(
     'blocks writes after an ignored %s update',
     (operation) => {

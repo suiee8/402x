@@ -34,8 +34,8 @@ const modules = [
     126,
     157,
   ],
-  ['State machine', 'packages/ledger/index.ts', 'a36230058e2b065420ef648c9848b4f87ad95857', 22, 56],
-  ['Reservation', 'packages/ledger/index.ts', 'a36230058e2b065420ef648c9848b4f87ad95857', 423, 501],
+  ['State machine', 'packages/ledger/index.ts', '41b520026509d4334a5ff3b332209f4cb3ba3086', 22, 56],
+  ['Reservation', 'packages/ledger/index.ts', '41b520026509d4334a5ff3b332209f4cb3ba3086', 459, 550],
   [
     'Network transport',
     'packages/network/index.ts',

@@ -1,5 +1,17 @@
 # 402x Phase 1 handoff
 
+## Local ledger checks following 48a17bd
+
+The [hosted Phase 1 run](https://github.com/suiee8/402x/actions/runs/50810052255) passed for `48a17bd7264c16e06fbfbdcf1070f485f8e758ba`, matching origin/main at review. It predates the local ledger changes.
+
+Three disposable two-purchase tests reproduced an unsafe resume. Selecting a different purchase could clear the shared halt with a reservation, pending approval or granted approval outstanding. Resume now checks the entire ledger inside the write transaction. All three tests verify refusal, unchanged evidence and successful resume after cancellation. Required writes also check affected rows. A savepoint protects unsigned cleanup during a stop. Follow [incident response](INCIDENT_RESPONSE.md) if a stop fails.
+
+After a locked offline install with Node 26.15.1 and npm 11.21.3, `npm run verify` passed 699 tests in 40 files. Branch coverage reached 98.22% and line coverage reached 97.66%. Each compiled four-worker run made one reservation and zero signatures.
+
+The focused ledger, confirmation, concurrency and purchase suites passed 99 tests, including balances of zero and 999 atomic units. All 44 seeded faults and 22 process interruption checks passed. The configuration-only topology check, three networkless relay shutdown checks and four disposable role probes passed. The disposable image used the compiled application under a separate local tag. The installed sandbox was not exercised.
+
+The [case checklist](TESTNET_SETUP.md#readiness-for-cases-3-through-10) covers fixtures, expected outcomes and recovery. The policy and resource digests match the offline request. Policy, signature, release operator and anchor fields remain unset. Cases 3–10 remain blocked. Signed cancellation still lacks an approved delivery and verification path. No live RPC checks, original store access, wallet provisioning or payments were part of this review.
+
 ## Debian tracker refresh after 9ada335
 
 The [Phase 1 job](https://github.com/suiee8/402x/actions/runs/50807500925) expected an open GCC 16 issue. Debian now lists all seven reviewed IDs under resolved issues and omits the empty open section. The revised check requires each ID in the resolved section and rejects conflicting listings elsewhere. The current page and six local variants passed the expected acceptance and rejection checks. This changes only the Debian comparison. Shipping evidence and independent review remain open.

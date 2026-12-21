@@ -137,6 +137,8 @@ Local actionlint passed. Offline zizmor reported no findings with six suppressed
 
 ### Live scenario register
 
+Use the [readiness checklist and offline references](TESTNET_SETUP.md#readiness-for-cases-3-through-10) before planning any further supervised case. Offline checks do not authorize a live run.
+
 The historical run used the Base Sepolia profile and x402 v2 exact. See the [handoff](HANDOFF.md#live-test-completed-on-2026-12-19) for the original environment and proof. No new live authorization was given on 2026-12-20. The only on-chain work for this release was [read-only contract inspection](MAINNET_RESEARCH.md#signed-cancellation-feasibility). Cases 3–10 require a separate authorized plan, dedicated funded testnet installation and suitable fixtures. No signed test was conducted against the original wallet.
 
 | Case                       | Status          | Evidence or blocker                                                                                                                                                                      |

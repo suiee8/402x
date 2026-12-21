@@ -40,6 +40,10 @@ For `CACHED_RECEIPT_CHANGED`, stop and compare the completed transaction with th
 
 For `ACCOUNTING_MISMATCH`, retain both databases and stop automation externally if the ledger refuses writes. Compare the last trusted audit and chain evidence before attempting any repair. For `CACHE_UNAVAILABLE` or `DELIVERY_INTEGRITY`, treat delivery as unavailable and preserve the payment. For `TASK_INTERRUPTED`, an earlier stop or cancellation invalidated the in-flight discovery. An operator resume does not revive that task. A `CONFIRMATION_TIMEOUT` after submission keeps exposure locked until verified reconciliation.
 
+If an emergency stop reports an error, isolate writers externally and verify the durable halt flag and audit head. A cleanup failure can leave the halt active with the prior unsigned state and hold intact. A full SQLite rollback can prevent the halt itself from persisting. Never infer success from the command alone. Preserve the database and investigate before any cleanup or resume.
+
+The halt applies to the whole database. The status view shows the selected purchase. Before resuming, account for every purchase sharing the ledger. An unsettled reservation anywhere blocks resume. While halted, every pending or granted approval must also be cancelled. Use the matching purchase context for cleanup. Never clear the halt by switching resources or editing SQLite.
+
 On a repeated buyer command, `REVIEW_REQUIRED` reports the observed status before planning. A keyless inspection checks a known hash or the original nonce, where available. Its result is informational. If the inspector is unavailable, the CLI returns the known status and a sanitized error. Use the explicit reconciliation procedure above after examining the incident. A failed unsigned attempt or expired approval cannot authorize transmission.
 
 | Observed state                                                   | Operator action                                                                                                                  |
