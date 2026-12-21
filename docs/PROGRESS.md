@@ -2,7 +2,7 @@
 
 ## Current local evidence
 
-At [implementation checkpoint 8ff9b91](HANDOFF.md#ledger-and-error-handling-at-8ff9b91), the offline gate passed 670 tests in 40 files. Branch coverage was 98.06% and line coverage was 97.63%. Both worker exercises retained one reservation and produced zero signatures. These results cover local verification. Hosted runs apply only to their recorded commits.
+At [checkpoint cfc3633](HANDOFF.md#local-verification-at-cfc3633), the offline gate passed 677 tests in 40 files. Branch coverage was 98.20% and line coverage was 97.63%. Both worker exercises retained one reservation and produced zero signatures. Hosted runs apply only to their recorded commits.
 
 The original weather purchase is complete. Leave the legacy installation keyless. Signing, release and anchor enrollment remain blocked. Mainnet remains disabled.
 
@@ -10,14 +10,15 @@ The original weather purchase is complete. Leave the legacy installation keyless
 
 Stryker changes one expression or statement at a time and reruns tests. A killed mutation caused a test to fail. A survivor may expose a missing assertion or may produce the same observable behavior.
 
-| Scope                         | Evidence                                                                                                                     |
-| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| Full run at `eeb06aa`         | 2,005 mutations, 503 survivors, 74.03% score on the historical 414-test suite                                                |
-| Later focused replays         | Tests caught 479 of those 503 historical survivors. The remaining 24 cover 13 settlement, six network and five ledger cases. |
-| Selected changes at `8ff9b91` | All 57 mutations in the selected audit, ledger and error-handling lines were caught.                                         |
+| Scope                         | Evidence                                                                                                                    |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| Full run at `eeb06aa`         | 2,005 mutations, 503 survivors, 74.03% score on the historical 414-test suite                                               |
+| Later focused replays         | Tests caught 485 of those 503 historical survivors. The remaining 18 cover 13 settlement, four network and one ledger case. |
+| Full run at `cfc3633`         | 2,077 mutations across six modules, 2,035 killed, 19 survivors, 23 runtime errors, zero uncovered and zero timeouts.        |
+| Selected changes at `8ff9b91` | All 57 mutations in the selected audit, ledger and error-handling lines were caught.                                        |
 
 - [x] [Review the final 24 historical cases](HANDOFF.md#review-of-the-final-24-historical-mutations). Six more failed targeted tests. The remaining 18 still count as historical survivors.
-- [ ] Run a fresh full campaign before citing a current project-wide score. Keep generated evidence local.
+- [x] Complete the [full six-module campaign](HANDOFF.md#full-mutation-campaign). Stryker scored 99.07%. Generated evidence stays local.
 - [x] Review the signer, ledger and network excerpts and refresh the [report pins](../CONTRIBUTING.md#reviewer-reports).
 
 ## Guarded release review

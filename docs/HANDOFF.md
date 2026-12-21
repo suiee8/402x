@@ -1,5 +1,23 @@
 # 402x Phase 1 handoff
 
+## Local verification at cfc3633
+
+With Node 26.15.1 and npm 11.21.3, `npm run verify` passed 677 tests in 40 files. Coverage reached 98.20% of branches and 97.63% of lines. Both compiled four-worker exercises retained one reservation and produced zero signatures. The lock check confirmed 274 integrity pins.
+
+The offline quickstart charged zero. All 44 seeded faults and 22 process interruption checks passed. Configuration-only isolation passed. The installed runtime image lacked the witness role. A separate local build from the current application passed all three relay shutdown probes and the four disposable role checks with only the test image reference changed. The installed tag was left intact.
+
+In a clean local copy, `report:tests`, report generation with `--with-code` and `report:verify` passed with `X402_REPORT_SKIP_STORES=1`. Gitleaks, schema, canary and redaction checks passed. No original stores, payment operations or live checks were needed. No hosted results apply to this local checkpoint.
+
+### Full mutation campaign
+
+StrykerJS 10.2.0 with Vitest, two workers, per-test coverage, static mutations enabled and related-test filtering off scored **99.07%** across challenge, settlement, signer, ledger, network and policy. The disposable copy matched the tracked application, package and test files byte for byte. The local JSON, configuration and log are under `artifacts/cfc3633c0bbd5eff3e1aadb007e474bc0546049b/full/`.
+
+Of 2,077 mutations, tests killed 2,035. There were 19 survivors, zero uncovered cases and zero timeouts. Stryker excluded 23 settlement runtime errors from the score because the mutated modules failed outside a test run. These are not successful test detections.
+
+The first run at `2bd470a` scored 98.98%. Three new relay tests covered stale socket removal and cancellation from either the caller or deadline. The final run killed both previously uncovered network mutations (1824 and 2199) and the earlier ledger timeout (933).
+
+The 13 settlement survivors match the historical IDs below. Ledger 856 corresponds to 821. Network 1893, 1899, 1907 and 2057 correspond to 1819, 1825, 1833 and 1983 respectively. Signer 691 changes an internal short-read message that the wallet loader deliberately masks. Keep that protection. No mutation exclusions were added.
+
 ## Review of the final 24 historical mutations
 
 IDs below belong to the original `eeb06aa` run. Six individual replacements in a disposable copy failed the new assertions. Both unmodified suites passed (68 tests). This brings the historical total with focused kill evidence to 485 of 503. The other 18 remain in scope for future runs. The review explains why current inputs can mask each change. It does not prove equivalence for future implementations.

@@ -80,12 +80,12 @@ npm run verify
 
 This runs type checking, linting, formatting checks, compilation, disposable provisioning checks, two compiled worker exercises and the test suite with coverage. Keep generated reports local.
 
-| Evidence                                                                                                                         | Result and scope                                                                                                  |
-| -------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| [Local verification at `8ff9b91`](docs/HANDOFF.md#ledger-and-error-handling-at-8ff9b91)                                          | 670 tests across 40 files passed. Both worker exercises retained one reservation with zero signatures.            |
-| [Mutation testing](docs/PROGRESS.md#mutation-testing)                                                                            | All 57 mutations in the selected hardening changes were caught. The last full Stryker run used an older revision. |
-| [Model evaluation](docs/INJECTION_EVAL.md)                                                                                       | The controller rejected 216 unauthorized inputs across two local models. Some raw model proposals were unsafe.    |
-| [Historical testnet receipt](https://sepolia.basescan.org/tx/0xf1e57b21279c26e4f1cb07d8dbeb5ebfb43113ad7f4663b8539a7aa22efe44d9) | One transfer of 0.001 faucet test USDC at block 73782995. A cached repeat added no charge.                        |
+| Evidence                                                                                                                         | Result and scope                                                                                               |
+| -------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| [Local verification at `cfc3633`](docs/HANDOFF.md#local-verification-at-cfc3633)                                                 | 677 tests across 40 files passed. Both worker exercises retained one reservation with zero signatures.         |
+| [Mutation testing](docs/PROGRESS.md#mutation-testing)                                                                            | Stryker scored 99.07% across six modules. Of 2,077 mutations, 19 survived and 23 had runtime errors.           |
+| [Model evaluation](docs/INJECTION_EVAL.md)                                                                                       | The controller rejected 216 unauthorized inputs across two local models. Some raw model proposals were unsafe. |
+| [Historical testnet receipt](https://sepolia.basescan.org/tx/0xf1e57b21279c26e4f1cb07d8dbeb5ebfb43113ad7f4663b8539a7aa22efe44d9) | One transfer of 0.001 faucet test USDC at block 73782995. A cached repeat added no charge.                     |
 
 ### Security automation
 
