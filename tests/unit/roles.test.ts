@@ -2,9 +2,14 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { randomBytes } from 'node:crypto';
 import { sealKey, sealedLength } from '../../packages/wallet/index.js';
-import { loadWallet, verifyAuthorization } from '../../apps/payment-service/src/signer.js';
+import {
+  cancellationWallet,
+  loadWallet,
+  verifyAuthorization,
+} from '../../apps/payment-service/src/signer.js';
+import { Ledger } from '../../packages/ledger/index.js';
 import { requireIsolation } from '../../packages/shared/index.js';
-import { nonce, policy } from '../fixtures/data.js';
+import { demoTask, nonce, policy } from '../fixtures/data.js';
 
 const recover = vi.hoisted(() => vi.fn());
 vi.mock('viem', async (original) => ({
@@ -85,6 +90,45 @@ function sandbox() {
   vi.stubGlobal('process', Object.create(process, { getuid: { value: () => 65532 } }));
 }
 const source = { WALLET_SECRET_FILE: '/vault/buyer.key' };
+it('opens the sealed account only for a claimed, halted cancellation', async () => {
+  sandbox();
+  vi.stubEnv('WALLET_SECRET_FILE', source.WALLET_SECRET_FILE);
+  const temporary = generatePrivateKey(),
+    secret = randomBytes(32),
+    now = 1700000000;
+  const p = { ...policy, liveOptIn: true, buyer: privateKeyToAccount(temporary).address };
+  const db = new Ledger(':memory:', p, () => now);
+  try {
+    const t = demoTask(now);
+    db.reserve(t, 'b'.repeat(64), 1000n, 2000n);
+    db.beginSigning(t, nonce, now + 60, 10n);
+    db.signed();
+    db.stop();
+    const before = db.integrity().head;
+    expect(() => cancellationWallet({ ...p, liveOptIn: false }, db, before)).toThrow(
+      'LIVE_TEST_DISABLED',
+    );
+    expect(() => cancellationWallet({ ...p, mode: 'dry-run' }, db, before)).toThrow(
+      'LIVE_TEST_DISABLED',
+    );
+    expect(() => cancellationWallet(p, db, before)).toThrow('CANCELLATION_UNAVAILABLE');
+    expect(files.key).not.toHaveBeenCalled();
+    const head = db.claimCancellation(nonce, before, 'c'.repeat(64), 'd'.repeat(64));
+    files.pass.mockImplementation(() => Buffer.from(secret));
+    files.key.mockReturnValue(sealKey(temporary, secret, 'buyer'));
+    files.recipient.mockReturnValue(p.recipient);
+    recover.mockResolvedValue(p.buyer);
+    const guard = vi.fn();
+    const raw = await cancellationWallet(p, db, head)(guard);
+    expect(raw.startsWith('0x02')).toBe(true);
+    expect(guard).toHaveBeenCalledTimes(2);
+    expect(files.buffers.get(11)?.equals(Buffer.alloc(32))).toBe(true);
+    expect(files.buffers.get(10)?.equals(Buffer.alloc(sealedLength))).toBe(true);
+  } finally {
+    db.close();
+    vi.unstubAllEnvs();
+  }
+});
 it('blocks dry runs and untrusted secret sources before opening any descriptor', () => {
   sandbox();
   expect(() => loadWallet({ ...policy, mode: 'dry-run' }, source)).toThrow('DRY_RUN');

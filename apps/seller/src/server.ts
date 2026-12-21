@@ -13,7 +13,7 @@ export async function serve() {
   const p = config(environment());
   const journal = new SellerJournal('/seller-state/journal.sqlite');
   const cert = readFileSync('/trust/seller.pem');
-  const app = await sellerApp(p, transport(cert), journal);
+  const app = await sellerApp(p, transport(cert), journal, process.argv[2] === '--outage');
   const path = '/seller/api.sock';
   clearSocket(path);
   const server = sellerServer(cert, readFileSync('/tls/key.pem'), app);

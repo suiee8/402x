@@ -11,6 +11,7 @@ import {
   parseJson,
   reason,
   readHeader,
+  sha256,
   weather,
   type Clock,
   type Task,
@@ -22,6 +23,7 @@ import type { Wallet } from './signer.js';
 import { type ChainReader, settlementHash } from './settlement.js';
 
 export type Context = {
+  scenario?: 'case-3' | 'case-5' | 'case-6' | 'case-7' | 'case-8' | 'case-9' | 'case-10';
   policy: Policy;
   ledger: Ledger;
   net: Transport;
@@ -45,9 +47,12 @@ export async function purchase(ctx: Context, task: Task, plan: unknown) {
   const { policy: p, ledger: db, net, chain } = ctx,
     clock = ctx.clock ?? nowSec;
   let accepted = false;
+  const scenario = ctx.scenario;
+  if (scenario)
+    check(p.mode === 'testnet' && p.liveOptIn && ctx.verifyPolicy, 'LIVE_TEST_DISABLED');
   try {
     validatedPlan(task, plan, clock());
-    const cached = db.start(task);
+    const cached = db.start(task, false, scenario);
     if (cached) return { outcome: 'CACHE_HIT', data: cached, status: db.status() } as const;
     const listing = await net('catalog');
     check(listing.status === 200, 'CATALOG_FAILURE');
@@ -57,6 +62,13 @@ export async function purchase(ctx: Context, task: Task, plan: unknown) {
     const quote = validateChallenge(reply, p, clock());
     const { amount } = quote;
     const decision = evaluate(p, task, BigInt(db.status().exposure), balance, amount, clock());
+    check(scenario !== 'case-8', 'EXPECTED_LOW_BALANCE');
+    check(scenario !== 'case-3' || decision.approvalRequired, 'EXPECTED_APPROVAL');
+    if (p.mode === 'testnet')
+      check(
+        reply.headers['x-402x-outage'] === (scenario === 'case-6' ? '1' : undefined),
+        'OUTAGE_FIXTURE_MISMATCH',
+      );
     if (p.mode === 'dry-run') {
       db.record('DRY_RUN', task);
       return {
@@ -66,10 +78,15 @@ export async function purchase(ctx: Context, task: Task, plan: unknown) {
         status: db.status(),
       } as const;
     }
-    if (!db.reserve(task, quote.digest, amount, balance)) {
+    const binding = scenario ? sha256(JSON.stringify([scenario, quote.digest])) : quote.digest;
+    if (!db.reserve(task, binding, amount, balance)) {
       return { outcome: 'APPROVAL_REQUIRED', status: db.status() } as const;
     }
     accepted = true;
+    if (scenario === 'case-5') {
+      db.stop();
+      throw new GuardError('HALTED_BEFORE_SIGNING');
+    }
     const { header, nonce } = await authorize(
       p,
       task,
@@ -95,11 +112,20 @@ export async function purchase(ctx: Context, task: Task, plan: unknown) {
       'SIGNED_PAYLOAD_CHANGED',
     );
     ctx.verifyPolicy?.();
+    if (scenario === 'case-10') {
+      db.stop();
+      return { outcome: 'SIGNED_AND_HALTED', status: db.status() } as const;
+    }
     db.submitting(task, nonce);
     // A single signed request. No retry wrapper, fallback seller or recursive 402 handling.
-    const paid = await net('paid', { authorization: header });
+    const paid = await net('paid', {
+      authorization: header,
+      ...(scenario === 'case-6' ? { outage: true as const } : {}),
+    });
+    if (scenario === 'case-9') throw new GuardError('DELIVERY_WITHHELD');
     const tx = settlementHash(paid, p);
     db.pendingSettlement(tx);
+    if (scenario === 'case-7') return { outcome: 'RESTART_PENDING', status: db.status() } as const;
     const mined = await chain.confirm(tx, nonce, height);
     db.settled(tx, mined);
     const data = weather.parse(parseJson(paid.body));

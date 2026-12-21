@@ -25,6 +25,12 @@ import { loadWallet } from './signer.js';
 import { inspectRepeat, reconcile } from './reconciliation.js';
 import { purchase } from './service.js';
 import { release, releaseStatement } from './release.js';
+import {
+  cancellationAuthority,
+  cancellationStatement,
+  submitCancellation,
+  inspectCancellation,
+} from './cancellation.js';
 import { policyGuard } from '../../../packages/config/attestation.js';
 import { trust } from '../../../packages/config/attestation.js';
 import { verifyCheckpoint } from '../../../packages/audit/anchor.js';
@@ -33,12 +39,17 @@ import { validatedPlan } from '../../buyer/src/controller.js';
 
 const readInput = () => parseJson(readFileSync(0, 'utf8'), 8192);
 const request = z.strictObject({ task: taskSchema, plan: z.unknown() });
+const scenario = z.enum(['case-3', 'case-5', 'case-6', 'case-7', 'case-8', 'case-9', 'case-10']);
 export async function main(input: () => unknown = readInput) {
   process.umask(0o077);
   requireIsolation();
-  const isRelease = ['release-statement', 'release-expired'].includes(process.argv[2] ?? '');
+  const isRelease = ['release-statement', 'release-expired', 'cancel-reconcile'].includes(
+    process.argv[2] ?? '',
+  );
   check(isRelease === (process.env.X402_RELEASE_OPERATOR === '1'), 'OPERATOR_ROLE_REQUIRED');
-  const guard = ['buy', 'e2e'].includes(process.argv[2] ?? '') ? policyGuard() : undefined;
+  const guard = ['buy', 'e2e', 'cancel-signed', ...scenario.options].includes(process.argv[2] ?? '')
+    ? policyGuard()
+    : undefined;
   try {
     const p = config(environment(), guard?.source);
     const db = new Ledger(
@@ -46,9 +57,15 @@ export async function main(input: () => unknown = readInput) {
       p,
       nowSec,
       false,
-      ['dashboard', 'anchor-verify', 'anchor-head', 'release-statement'].includes(
-        process.argv[2] ?? '',
-      ),
+      [
+        'dashboard',
+        'anchor-verify',
+        'anchor-head',
+        'release-statement',
+        'cancel-statement',
+        'cancel-inspect',
+        'replay-check',
+      ].includes(process.argv[2] ?? ''),
     );
     try {
       return await dispatch(process.argv[2], db, p, input, transport, guard?.check);
@@ -76,6 +93,8 @@ export async function dispatch(
     return verifyCheckpoint(input(), p.purchaseId, key, (n) => db.auditAt(n));
   }
   if (op === 'release-statement') return releaseStatement(db);
+  if (op === 'cancel-statement') return cancellationStatement(db, p);
+  if (op === 'replay-check') return db.replayCheck(ID.parse(input()));
   if (op === 'status') return db.status();
   if (op === 'verify') return db.integrity();
   if (op === 'log') return db.log();
@@ -104,6 +123,12 @@ export async function dispatch(
   }
   const net = connect(),
     chain = new QuorumReader(net, p);
+  if (op === 'cancel-signed') {
+    check(verifyPolicy, 'POLICY_UNSIGNED');
+    return submitCancellation(db, p, chain, net, input(), verifyPolicy);
+  }
+  if (op === 'cancel-inspect' || op === 'cancel-reconcile')
+    return inspectCancellation(db, chain, op === 'cancel-reconcile');
   if (op === 'reconcile') return await reconcile(db, chain);
   if (op === 'release-expired') return release(db, chain, input());
   if (op === 'inspect-repeat') return await inspectRepeat(db, chain);
@@ -157,13 +182,21 @@ export async function dispatch(
       status: db.status(),
     };
   }
-  check(op === 'buy' || op === 'dry-run' || op === 'e2e', 'UNKNOWN_COMMAND');
+  const selected = scenario.safeParse(op);
+  if (selected.success) {
+    check(p.liveOptIn && p.mode === 'testnet' && verifyPolicy, 'LIVE_TEST_DISABLED');
+    cancellationAuthority();
+    verifyPolicy();
+    if (op === 'case-10') await chain.cancellationReady();
+  }
+  check(op === 'buy' || op === 'dry-run' || op === 'e2e' || selected.success, 'UNKNOWN_COMMAND');
   check((op === 'dry-run') === (p.mode === 'dry-run'), 'MODE_MISMATCH');
   if (op === 'e2e') check(p.liveOptIn, 'LIVE_TEST_DISABLED');
   const req = request.parse(input());
   const result = await purchase(
     {
       policy: p,
+      ...(selected.success ? { scenario: selected.data } : {}),
       ledger: db,
       chain,
       net,
@@ -184,6 +217,8 @@ export async function dispatch(
     req.task,
     req.plan,
   );
+  if (result.outcome === 'SIGNED_AND_HALTED')
+    return { ...result, statement: cancellationStatement(db, p) };
   if (result.outcome === 'APPROVAL_REQUIRED')
     return {
       ...result,

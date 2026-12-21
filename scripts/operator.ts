@@ -9,7 +9,7 @@ import { createInterface } from 'node:readline/promises';
 import { formatUnits } from 'viem';
 import { z } from 'zod';
 import { executeTask } from '../apps/buyer/src/executor.js';
-import { DEMO_TASK, intent } from '../apps/buyer/src/controller.js';
+import { DEMO_TASK, intent, validatedPlan } from '../apps/buyer/src/controller.js';
 import {
   config,
   keys,
@@ -57,6 +57,7 @@ const proof = z.object({
   confirmed: z.literal(true),
 });
 const ops = new Set([
+  'replay-check',
   'anchor-head',
   'anchor-verify',
   'dashboard',
@@ -232,11 +233,12 @@ export async function confirmRelease(
   id: string,
   input: NodeJS.ReadableStream & { isTTY?: boolean },
   output: NodeJS.WritableStream & { isTTY?: boolean },
+  prompt = 'Type the entire purchase ID to check for release: ',
 ) {
   check(input.isTTY && output.isTTY, 'TERMINAL_REQUIRED');
   const terminal = createInterface({ input, output });
   try {
-    const typed = await terminal.question('Type the entire purchase ID to check for release: ');
+    const typed = await terminal.question(prompt);
     check(typed === id, 'CONFIRMATION_REQUIRED');
     return typed;
   } finally {
@@ -297,6 +299,56 @@ export async function runOperator(
       flush: true,
     });
     return output({ anchored: true, events: record.checkpoint.events });
+  }
+  if (op === 'cancel-statement') return output(run('ops', app, op));
+  if (op === 'cancel-inspect') return output(run('inspector', app, op));
+  if (op === 'cancel-reconcile') {
+    await confirmRelease(
+      p.purchaseId,
+      process.stdin,
+      process.stdout,
+      'Type the purchase ID to reconcile finalized cancellation and release the hold: ',
+    );
+    return output(run('release', app, op));
+  }
+  if (op === 'cancel-signed') {
+    check(p.liveOptIn && p.mode === 'testnet', 'LIVE_TEST_DISABLED');
+    const statement = z.string().parse(run('ops', app, 'cancel-statement'));
+    output({ statement });
+    const purchaseId = await confirmRelease(
+      p.purchaseId,
+      process.stdin,
+      process.stdout,
+      'Review the cancellation and faucet ETH gas terms above. Type the purchase ID to sign and broadcast once: ',
+    );
+    const signature = z
+      .string()
+      .regex(/^[0-9a-f]{128}$/)
+      .parse(readFileSync('artifacts/cancel-approval.sig', 'utf8').trim());
+    return output(run('payment', app, op, { purchaseId, signature }));
+  }
+  if (op === 'scenario') {
+    check(p.liveOptIn && p.mode === 'testnet', 'LIVE_TEST_DISABLED');
+    const id = z.enum(['3', '4', '5', '6', '7', '8', '9', '10']).parse(argument);
+    if (id === '4') {
+      const active = approval.parse(control('status')).approval;
+      check(active.authorized, 'APPROVAL_REQUIRED');
+      return output(control('replay-check', active.binding));
+    }
+    const { previous, review, cachedTx } = prepareBuyer(p.mode, control, warm);
+    if (review) return output(review);
+    check(!cachedTx, 'DUPLICATE_PURCHASE');
+    await confirmRelease(
+      p.purchaseId,
+      process.stdin,
+      process.stdout,
+      `Case ${id}, Base Sepolia, up to 0.001 test USDC to ${p.recipient}. Type the purchase ID to proceed: `,
+    );
+    const task = previous ?? intent(DEMO_TASK);
+    const proposal = previous
+      ? { action: 'purchase_registered_resource', resourceId: task.resourceId }
+      : run('planner', ai, 'plan', DEMO_TASK);
+    return output(run('payment', app, 'case-' + id, validatedPlan(task, proposal)));
   }
   if (op === 'release-statement') return output(run('release', app, op));
   if (op === 'release-expired') {

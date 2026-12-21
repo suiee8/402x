@@ -20,7 +20,7 @@ export function documents(add, db, ready) {
     threat = 'docs/THREAT_MODEL.md',
     record = 'docs/TEST_RESULTS.md',
     gates = 'docs/MAINNET_CHECKLIST.md';
-  const results = reviewed(record, '81096087e5ee6c17ba08f3672b14c6ccc8a46a02');
+  const results = reviewed(record, 'ab8a646c8bcb65ae03ba715501da6a3055c1da7d');
   const pointer = (needle) => {
     const i = results.split('\n').findIndex((s) => s.includes(needle));
     assert(i >= 0);
@@ -49,7 +49,7 @@ export function documents(add, db, ready) {
     'Source lines below',
   );
   for (const [path, id] of [
-    [spec, '403722d049b3fefb8b1a2cb99b28614749dcd31b'],
+    [spec, '794258756baeeaf67bafd64751d275ebf7d87591'],
     [threat, '07ec7a62cad89a80a5987d01bb7708af68fea514'],
   ]) {
     for (const [line, ...cols] of rows(reviewed(path, id))) {
@@ -153,7 +153,7 @@ export function documents(add, db, ready) {
   }
   const risks = 'docs/RESIDUAL_RISKS.md';
   for (const [line, label, , detail] of rows(
-    reviewed(risks, 'ec8e8cfc4dcfc16f6d5281b302016fd695e3db6b'),
+    reviewed(risks, '793d87edf2a71b68a4630b51037d53b8d6035c5e'),
   ).slice(2))
     add(15, label, plain(detail), risks + '#L' + line);
   const reviews = [

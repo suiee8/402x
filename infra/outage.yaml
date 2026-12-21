@@ -1,0 +1,4 @@
+# Dedicated case 6 only. Keep all mounts, resource limits and isolation unchanged.
+services:
+  seller:
+    command: [dist/apps/seller/src/server.js, --outage]

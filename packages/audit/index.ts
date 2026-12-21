@@ -105,11 +105,21 @@ export function append(
     approvedHead: string;
     startBlock: string;
     hint: string | null;
-    unused: true;
+    unused: boolean;
+    cancellationTx?: string;
     witnesses: ['rpc', 'witness'];
   },
   predecessor?: string,
+  cancellation?: {
+    nonce: string;
+    operator: string;
+    approval: string;
+    approvedHead: string;
+    tx?: string;
+  },
+  scenario?: string,
 ) {
+  check(scenario === undefined || /^case-(?:3|[5-9]|10)$/.test(scenario), 'INVALID_SCENARIO');
   check(/^[A-Z][A-Z0-9_]{1,63}$/.test(event), 'UNSAFE_AUDIT_REASON');
   check(taskId === null || /^[a-f0-9-]{36}$/.test(taskId), 'INVALID_TASK_ID');
   const { events, head } = verifyAudit(db);
@@ -141,6 +151,8 @@ export function append(
       : 'NONE',
     state: release ? 'RELEASED_UNSETTLED' : (row?.state ?? null),
     release,
+    cancellation,
+    scenario,
     predecessor,
     accountingDigest: accountingDigest(db),
     transaction: tx === null ? null : hash32.parse(tx),

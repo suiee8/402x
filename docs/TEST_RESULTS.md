@@ -152,7 +152,7 @@ The historical run used the Base Sepolia profile and x402 v2 exact. See the [han
 | 7 Restart while pending    | BLOCKED         | No live pending authorization. Hard-kill exercise used a synthetic receipt.                                                                                                              |
 | 8 Insufficient balance     | BLOCKED         | No authorized low-balance test identity.                                                                                                                                                 |
 | 9 Paid without delivery    | BLOCKED         | No authorized live loss-of-delivery test.                                                                                                                                                |
-| 10 Signed cancellation     | BLOCKED         | No eligible authorization or safe cancellation relay and gas path.                                                                                                                       |
+| 10 Signed cancellation     | BLOCKED         | Offline implementation tested. No authorized live cancellation, dedicated account or gas funding.                                                                                        |
 
 ## Earlier verification · 2026-12-19
 

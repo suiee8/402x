@@ -11,8 +11,14 @@ import { check, ENDPOINT, MIME, nowSec, PATH } from '../../../packages/shared/in
 import { RestrictedFacilitator, SellerJournal } from './facilitator.js';
 import { dataset, listing } from './resources.js';
 
-export async function sellerApp(p: Policy, net: Transport, journal: SellerJournal) {
-  const server = new x402ResourceServer(new RestrictedFacilitator(net, p, journal))
+export async function sellerApp(p: Policy, net: Transport, journal: SellerJournal, outage = false) {
+  const upstream: Transport = outage
+    ? async (route, options) => {
+        check(route === 'supported', 'FACILITATOR_OUTAGE');
+        return net(route, options);
+      }
+    : net;
+  const server = new x402ResourceServer(new RestrictedFacilitator(upstream, p, journal))
     .register(NETWORK, new ExactEvmScheme())
     .registerExtension(paymentIdentifierResourceServerExtension);
   await server.initialize();
@@ -50,6 +56,7 @@ export async function sellerApp(p: Policy, net: Transport, journal: SellerJourna
   app.enable('case sensitive routing');
   app.enable('strict routing');
   app.use((_req, res, next) => {
+    if (outage) res.set('X-402x-Outage', '1');
     res.set({ 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' });
     next();
   });
@@ -113,6 +120,7 @@ export async function sellerApp(p: Policy, net: Transport, journal: SellerJourna
       check(['/health', '/catalog', PATH].includes(req.originalUrl), 'ROUTE_DENIED');
       const raw = h['payment-signature'];
       if (raw !== undefined) {
+        check(h['x-402x-outage'] === (outage ? '1' : undefined), 'OUTAGE_FIXTURE_MISMATCH');
         check(req.originalUrl === PATH, 'WRONG_PAYMENT_ROUTE');
         const { auth, signature } = checkPaidHeader(raw, p, now);
         await verifyAuthorization(auth, signature);

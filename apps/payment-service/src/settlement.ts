@@ -4,6 +4,8 @@ import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
 import {
   hashDomain,
+  keccak256,
+  toBytes,
   numberToHex,
   pad,
   toEventSelector,
@@ -71,6 +73,7 @@ const abi = parseAbi([
   'function balanceOf(address) view returns(uint256)',
   'function authorizationState(address,bytes32) view returns(bool)',
   'function DOMAIN_SEPARATOR() view returns(bytes32)',
+  'function CANCEL_AUTHORIZATION_TYPEHASH() view returns(bytes32)',
 ]);
 export const DOMAIN_HASH = hashDomain({
   domain: { ...DOMAIN, chainId: BigInt(CHAIN) },
@@ -169,6 +172,8 @@ type ReadMethod =
   | 'eth_getBlockByNumber'
   | 'eth_call'
   | 'eth_getTransactionReceipt'
+  | 'eth_getBalance'
+  | 'eth_getTransactionCount'
   | 'eth_getLogs';
 export class BaseReader implements ChainReader {
   private id = 0;
@@ -280,6 +285,62 @@ export class BaseReader implements ChainReader {
     );
     return { ...finalized, used: bytes === numberToHex(1, { size: 32 }) };
   }
+  async cancellationReady(nonce?: Hex, start = 0n) {
+    const { height } = await this.preflight();
+    check(height >= start && (!nonce || (await this.unused(nonce))), 'CANCELLATION_UNAVAILABLE');
+    const balance = quantity.parse(await this.once('eth_getBalance', this.p.buyer, 'latest'));
+    // Bound total native funds on this disposable identity, including Base L1 fees.
+    check(balance >= 200000000000000n && balance <= 1000000000000000n, 'GAS_BUDGET');
+    for (const tag of ['latest', 'pending'])
+      check(
+        quantity.parse(await this.once('eth_getTransactionCount', this.p.buyer, tag)) === 0n,
+        'GAS_NONCE_BUSY',
+      );
+    check(
+      (await this.call(
+        encodeFunctionData({ abi, functionName: 'CANCEL_AUTHORIZATION_TYPEHASH' }),
+      )) === keccak256(toBytes('CancelAuthorization(address authorizer,bytes32 nonce)')),
+      'CANCELLATION_TYPE',
+    );
+    return balance;
+  }
+  async cancelled(tx: Hex, nonce: Hex, start: bigint) {
+    const finalized = await this.finalizedNonce(nonce);
+    check(finalized.used, 'CANCELLATION_NOT_FINAL');
+    const r = receipt.parse(await this.once('eth_getTransactionReceipt', tx));
+    const l = r.logs[0];
+    check(
+      r.transactionHash === tx &&
+        BigInt(tx) !== 0n &&
+        r.blockNumber >= start &&
+        r.blockNumber <= finalized.number &&
+        BigInt(r.blockHash) !== 0n &&
+        r.logs.length === 1 &&
+        l &&
+        l.address === TOKEN &&
+        l.data === '0x' &&
+        l.transactionHash === tx &&
+        l.blockHash === r.blockHash &&
+        l.blockNumber === r.blockNumber &&
+        isDeepStrictEqual(l.topics.map(topic), [
+          toEventSelector('AuthorizationCanceled(address,bytes32)'),
+          topic(pad(this.p.buyer)),
+          topic(nonce),
+        ]),
+      'INVALID_CANCELLATION',
+    );
+    const mined = block.parse(
+      await this.once('eth_getBlockByNumber', numberToHex(r.blockNumber), false),
+    );
+    check(
+      mined.number === r.blockNumber &&
+        mined.hash === r.blockHash &&
+        mined.timestamp <= finalized.timestamp &&
+        (mined.number !== finalized.number || mined.hash === finalized.hash),
+      'REORG',
+    );
+    return { tx, ...mined, finalized };
+  }
   async proof(tx: Hex, nonce: Hex, start: bigint) {
     // Bound the entire proof, including reconnects, canonical block and nonce
     // reads. Keep each confirmation's cancellation signal local to this call.
@@ -361,6 +422,22 @@ export class QuorumReader extends BaseReader {
       p,
       clock,
     );
+  }
+  override async cancellationReady(nonce?: Hex, start = 0n) {
+    const [a, b] = await Promise.all([
+      super.cancellationReady(nonce, start),
+      this.witness.cancellationReady(nonce, start),
+    ]);
+    check(a === b, 'RPC_DISAGREEMENT');
+    return a;
+  }
+  override async cancelled(tx: Hex, nonce: Hex, start: bigint) {
+    const [a, b] = await Promise.all([
+      super.cancelled(tx, nonce, start),
+      this.witness.cancelled(tx, nonce, start),
+    ]);
+    check(isDeepStrictEqual(a, b), 'RPC_DISAGREEMENT');
+    return a;
   }
   override async confirm(tx: Hex, nonce: Hex, start: bigint) {
     const results = await Promise.allSettled([

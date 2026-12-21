@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
+import { signCancellation } from './cancel-transaction.js';
 import { openKey, sealedLength } from '../../../packages/wallet/index.js';
 import { closeSync, constants, fstatSync, openSync, readSync } from 'node:fs';
 import { privateKeyToAccount } from 'viem/accounts';
@@ -89,6 +90,10 @@ function readExact(fd: number, bytes: Buffer) {
 }
 
 export function loadWallet(p: Policy, env = process.env): Wallet {
+  const { address, signTypedData } = sealedAccount(p, env);
+  return { address, signTypedData };
+}
+function sealedAccount(p: Policy, env: NodeJS.ProcessEnv) {
   check(p.mode === 'testnet', 'DRY_RUN');
   check(
     !env.BUYER_PRIVATE_KEY && env.WALLET_SECRET_FILE === '/vault/buyer.key',
@@ -107,7 +112,7 @@ export function loadWallet(p: Policy, env = process.env): Wallet {
           const recipient = Buffer.alloc(42);
           readExact(seller, recipient);
           check(recipient.toString('utf8') === p.recipient, 'WALLET_MISMATCH');
-          return { address: account.address, signTypedData: account.signTypedData };
+          return account;
         }),
       ),
     );
@@ -122,6 +127,16 @@ export function loadWallet(p: Policy, env = process.env): Wallet {
     secret.fill(0);
     sealed.fill(0);
   }
+}
+// Never expose the account or a general transaction signer to the purchase SDK.
+export function cancellationWallet(p: Policy, db: Ledger, head: string) {
+  check(p.liveOptIn && p.mode === 'testnet', 'LIVE_TEST_DISABLED');
+  const { nonce } = db.authorization();
+  db.checkCancellation(nonce, head);
+  const claim = db.cancellationClaim(nonce);
+  check(claim && !claim.tx, 'CANCELLATION_UNAVAILABLE');
+  const account = sealedAccount(p, process.env);
+  return (guard: () => void) => signCancellation(account, nonce, guard);
 }
 export function restrictedSigner(
   p: Policy,

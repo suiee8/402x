@@ -20,7 +20,7 @@ export type Route = keyof typeof ROUTES;
 export type Reply = { status: number; headers: Record<string, string>; body: string };
 export type Transport = (
   where: Route,
-  options?: { payload?: unknown; authorization?: string; signal?: AbortSignal },
+  options?: { payload?: unknown; authorization?: string; signal?: AbortSignal; outage?: true },
 ) => Promise<Reply>;
 export function clearSocket(path: string) {
   if (!existsSync(path)) return;
@@ -78,6 +78,7 @@ export function headersOf(raw: string[]): Record<string, string> {
     );
     if (
       name.startsWith('payment-') ||
+      name === 'x-402x-outage' ||
       ['content-length', 'content-type', 'host', 'content-encoding', 'transfer-encoding'].includes(
         name,
       )
@@ -175,6 +176,7 @@ export function transport(
       headers['Content-Length'] = String(Buffer.byteLength(body));
     }
     if (options.authorization) headers['PAYMENT-SIGNATURE'] = options.authorization;
+    if (options.outage) headers['X-402x-Outage'] = '1';
     return new Promise<Reply>((resolve, reject) => {
       let beganResponse = false;
       const req = request(

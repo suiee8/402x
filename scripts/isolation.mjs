@@ -32,6 +32,14 @@ function command(args, prefix = compose) {
   return JSON.parse(r.stdout);
 }
 const { services, volumes } = command(['config', '--format', 'json']);
+if (configOnly) {
+  const outage = command(['-f', 'infra/outage.yaml', 'config', '--format', 'json']);
+  assert.deepEqual(outage.volumes, volumes);
+  assert.deepEqual(outage.services, {
+    ...services,
+    seller: { ...services.seller, command: ['dist/apps/seller/src/server.js', '--outage'] },
+  });
+}
 function checkRuntimeEnvironment(spec) {
   for (const key of Object.keys(spec.environment ?? {})) {
     assert(

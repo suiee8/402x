@@ -329,7 +329,7 @@ export class Ledger {
     check(typeof r?.body === 'string' && r.digest === sha256(r.body), 'DELIVERY_INTEGRITY');
     return weather.parse(parseJson(r.body));
   }
-  start(task: Task, cacheOnly = false) {
+  start(task: Task, cacheOnly = false, scenario?: string) {
     return this.transaction(() => {
       const now = this.checkOpen(),
         p = this.p;
@@ -349,6 +349,12 @@ export class Ledger {
           check(p.mode === 'testnet', 'APPROVAL_MODE_MISMATCH');
           const row = this.row();
           check(row?.policy === p.digest && row.task === JSON.stringify(task), 'INTENT_CHANGED');
+          const first = this.db
+            .prepare(
+              "SELECT json_extract(body,'$.scenario') AS scenario FROM audit WHERE json_extract(body,'$.event')='DISCOVERY' AND json_extract(body,'$.taskId')=? ORDER BY seq LIMIT 1",
+            )
+            .get(task.taskId);
+          check((first?.scenario ?? undefined) === scenario, 'SCENARIO_CHANGED');
         }
       } else
         check(
@@ -365,7 +371,18 @@ export class Ledger {
       const count = this.db.prepare('SELECT count(*) n FROM attempts WHERE ts>?').get(now - 60);
       check(typeof count?.n === 'number' && count.n < 5, 'RATE_LIMIT');
       this.writeOne('INSERT INTO attempts(ts,purchase) VALUES(?,?)', now, p.purchaseId);
-      append(this.db, p, now, 'DISCOVERY', task.taskId);
+      append(
+        this.db,
+        p,
+        now,
+        'DISCOVERY',
+        task.taskId,
+        null,
+        undefined,
+        undefined,
+        undefined,
+        scenario,
+      );
       return null;
     });
   }
@@ -432,15 +449,36 @@ export class Ledger {
     const state = this.state();
     return state === 'APPROVAL_PENDING' || state === 'APPROVED' ? a : null;
   }
+  private grantable(binding: string) {
+    const a = this.approvalRecord();
+    const r = this.row();
+    check(
+      a && !a.authorized && binding === a.binding && this.state() === 'APPROVAL_PENDING',
+      'INVALID_APPROVAL',
+    );
+    return { a, r };
+  }
+  replayCheck(binding: string) {
+    return this.transaction(() => {
+      const active = this.pending();
+      check(
+        active?.authorized && active.binding === binding && this.state() === 'APPROVED',
+        'APPROVAL_REQUIRED',
+      );
+      try {
+        this.grantable(binding);
+      } catch (error) {
+        if (error instanceof GuardError && error.code === 'INVALID_APPROVAL')
+          return { outcome: 'REPLAY_REJECTED', audit: this.integrity() };
+        throw error;
+      }
+      throw new GuardError('REPLAY_ACCEPTED');
+    }, 'read');
+  }
   approve(binding: string) {
     this.transaction(() => {
       const now = this.checkOpen(),
-        a = this.approvalRecord(),
-        r = this.row();
-      check(
-        a && !a.authorized && binding === a.binding && this.state() === 'APPROVAL_PENDING',
-        'INVALID_APPROVAL',
-      );
+        { a, r } = this.grantable(binding);
       check(now < a.expires, 'APPROVAL_EXPIRED');
       check(
         typeof r?.challenge === 'string' &&
@@ -632,6 +670,120 @@ export class Ledger {
       return { head: this.integrity().head, approvedHead: head };
     });
   }
+  cancellationClaim(nonce: string) {
+    return this.transaction(() => {
+      this.integrity();
+      const row = this.db
+        .prepare(
+          "SELECT json_extract(body,'$.cancellation') AS data FROM audit WHERE json_extract(body,'$.cancellation.nonce')=? AND json_extract(body,'$.purchaseId')=? ORDER BY seq DESC LIMIT 1",
+        )
+        .get(nonce, this.p.purchaseId);
+      if (!row) return null;
+      const data = JSON.parse(String(row.data)) as Record<string, unknown>;
+      return {
+        nonce,
+        operator: ID.parse(data.operator),
+        approval: ID.parse(data.approval),
+        approvedHead: ID.parse(data.approvedHead),
+        tx: hash32.optional().parse(data.tx),
+      };
+    }, 'read');
+  }
+  checkCancellation(nonce: string, head: string) {
+    const a = this.authorization(),
+      now = this.time(),
+      last = this.control().lastTime;
+    check(
+      this.p.mode === 'testnet' &&
+        this.p.liveOptIn &&
+        this.row()?.policy === this.p.digest &&
+        this.control().halted === 1 &&
+        this.state() === 'SIGNED' &&
+        !a.sent &&
+        !a.hint &&
+        a.nonce === nonce &&
+        typeof last === 'number' &&
+        now >= last &&
+        now + 6 < a.expiry &&
+        this.integrity().head === head,
+      'CANCELLATION_UNAVAILABLE',
+    );
+  }
+  claimCancellation(nonce: string, approvedHead: string, operator: string, approval: string) {
+    return this.transaction(() => {
+      this.checkCancellation(nonce, approvedHead);
+      check(!this.cancellationClaim(nonce), 'CANCELLATION_CLAIMED');
+      this.persistTime(this.time());
+      append(
+        this.db,
+        this.p,
+        this.time(),
+        'CANCELLATION_CLAIMED',
+        this.task().taskId,
+        null,
+        undefined,
+        undefined,
+        { nonce, approvedHead, operator: ID.parse(operator), approval: ID.parse(approval) },
+      );
+      return this.integrity().head;
+    });
+  }
+  commitCancellation(nonce: string, head: string, tx: string) {
+    return this.transaction(() => {
+      this.checkCancellation(nonce, head);
+      const claim = this.cancellationClaim(nonce);
+      check(claim && !claim.tx && BigInt(hash32.parse(tx)) !== 0n, 'CANCELLATION_CLAIMED');
+      append(
+        this.db,
+        this.p,
+        this.time(),
+        'CANCELLATION_SUBMITTING',
+        this.task().taskId,
+        null,
+        undefined,
+        undefined,
+        { ...claim, tx },
+      );
+      return this.integrity().head;
+    });
+  }
+  releaseCancelled(
+    nonce: string,
+    head: string,
+    proof: { tx: string; number: bigint; hash: string; timestamp: bigint },
+  ) {
+    return this.transaction(() => {
+      const c = this.cancellationClaim(nonce),
+        a = this.authorization(),
+        prior = this.state();
+      check(
+        c?.tx &&
+          c.tx === proof.tx &&
+          this.integrity().head === head &&
+          this.control().halted === 1 &&
+          (prior === 'SIGNED' || prior === 'RECONCILIATION_REQUIRED') &&
+          a.nonce === nonce &&
+          !a.sent &&
+          !a.hint &&
+          proof.number >= a.startBlock &&
+          proof.timestamp > 0n &&
+          proof.timestamp <= BigInt(this.time() + 30) &&
+          BigInt(hash32.parse(proof.hash)) !== 0n,
+        'CANCELLATION_PROOF_CHANGED',
+      );
+      return this.retire(
+        this.p.purchaseId,
+        nonce,
+        c.operator,
+        proof,
+        c,
+        c.approval,
+        prior,
+        a,
+        proof.tx,
+      );
+    });
+  }
   releaseExpired(
     id: string,
     nonce: string,
@@ -656,8 +808,7 @@ export class Ledger {
         'STALE_RELEASE',
       );
       check(prior && allowedTransition(prior, 'RELEASED_UNSETTLED'), 'INVALID_TRANSITION');
-      const a = this.authorization(),
-        t = this.task();
+      const a = this.authorization();
       check(
         a.nonce === nonce &&
           proof.used === false &&
@@ -666,37 +817,52 @@ export class Ledger {
           BigInt(hash32.parse(proof.hash)) > 0n,
         'RELEASE_PROOF_CHANGED',
       );
-      const row = this.db
-        .prepare('SELECT amount FROM reservations WHERE id=? AND settledDay IS NULL AND tx IS NULL')
-        .get(id);
-      check(
-        typeof row?.amount === 'number' && BigInt(row.amount) === this.p.price,
-        'RESERVATION_LOST',
-      );
-      for (const table of ['reservations', 'authorizations', 'approvals', 'purchases']) {
-        const removed = this.db.prepare('DELETE FROM ' + table + ' WHERE id=?').run(id);
-        // Small purchases can have no approval row.
-        check(table === 'approvals' || removed.changes === 1, 'LEDGER_CORRUPT');
-      }
-      append(this.db, this.p, this.time(), 'RELEASED_UNSETTLED', t.taskId, null, {
-        nonce,
-        expiry: a.expiry,
-        prior,
-        sent: a.sent,
-        amount: String(row.amount),
-        operator,
-        approval: ID.parse(approval),
-        approvedHead: claim.approvedHead,
-        startBlock: String(a.startBlock),
-        hint: a.hint,
-        unused: true,
-        witnesses: ['rpc', 'witness'],
-        hash: proof.hash,
-        block: String(proof.number),
-        timestamp: String(proof.timestamp),
-      });
-      return true;
+      return this.retire(id, nonce, operator, proof, claim, approval, prior, a);
     });
+  }
+  private retire(
+    id: string,
+    nonce: string,
+    operator: string,
+    proof: { number: bigint; hash: string; timestamp: bigint },
+    claim: { approvedHead: string },
+    approval: string,
+    prior: State,
+    a: ReturnType<Ledger['authorization']>,
+    cancellationTx?: string,
+  ) {
+    const t = this.task();
+    const row = this.db
+      .prepare('SELECT amount FROM reservations WHERE id=? AND settledDay IS NULL AND tx IS NULL')
+      .get(id);
+    check(
+      typeof row?.amount === 'number' && BigInt(row.amount) === this.p.price,
+      'RESERVATION_LOST',
+    );
+    for (const table of ['reservations', 'authorizations', 'approvals', 'purchases']) {
+      const removed = this.db.prepare('DELETE FROM ' + table + ' WHERE id=?').run(id);
+      // Small purchases can have no approval row.
+      check(table === 'approvals' || removed.changes === 1, 'LEDGER_CORRUPT');
+    }
+    append(this.db, this.p, this.time(), 'RELEASED_UNSETTLED', t.taskId, null, {
+      nonce,
+      expiry: a.expiry,
+      prior,
+      sent: a.sent,
+      amount: String(row.amount),
+      operator,
+      approval: ID.parse(approval),
+      approvedHead: claim.approvedHead,
+      startBlock: String(a.startBlock),
+      hint: a.hint,
+      unused: !cancellationTx,
+      ...(cancellationTx ? { cancellationTx } : {}),
+      witnesses: ['rpc', 'witness'],
+      hash: proof.hash,
+      block: String(proof.number),
+      timestamp: String(proof.timestamp),
+    });
+    return true;
   }
   signed() {
     this.transaction(() => this.transition('SIGNED'));

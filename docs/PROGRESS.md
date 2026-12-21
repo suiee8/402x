@@ -2,6 +2,8 @@
 
 ## Current local evidence
 
+The [supervised scenario implementation](HANDOFF.md#supervised-scenarios-following-b549260) passed 746 offline tests in 42 files. See the [case guide](TESTNET_SCENARIOS.md) for the dedicated outage configuration and signed cancellation. None of cases 3–10 has live evidence.
+
 The [ledger review](HANDOFF.md#local-ledger-checks-following-48a17bd) passed 699 tests in 40 files. Resume checks all purchases sharing the halt. See [cases 3 through 10](TESTNET_SETUP.md#readiness-for-cases-3-through-10) for the outstanding live requirements.
 
 At [checkpoint cfc3633](HANDOFF.md#local-verification-at-cfc3633), the offline gate passed 677 tests in 40 files. Branch coverage was 98.20% and line coverage was 97.63%. Both worker exercises retained one reservation and produced zero signatures. Hosted runs apply only to their recorded commits.
@@ -35,7 +37,7 @@ The [compliance matrix](SPEC_COMPLIANCE.md) separates the previous acceptance cr
 
 - [x] A — Local audit, dependency pins, coverage and original crosswalk. E10 remains BLOCKED on vendor evidence.
 - [x] B — Final payload comparison, fresh sealed storage, deterministic properties, mutation, recovery, chaos, two local SDK directions, both model sizes and hostile seller. [Results](TEST_RESULTS.md).
-- [ ] B2 and B8 — BLOCKED for signed cancellation and an external test seller. [Delivery constraints](MAINNET_RESEARCH.md#signed-cancellation-feasibility) and [interoperability scope](INTEROP.md).
+- [ ] B2 and B8 — Signed cancellation implemented offline. Live cancellation and an external test seller remain blocked. [Delivery constraints](MAINNET_RESEARCH.md#signed-cancellation-feasibility) and [interoperability scope](INTEROP.md).
 - [x] C — Local scans, workflow files, role restrictions and documentation. [Control review](RELEASE_SECURITY.md).
 - [x] C — Verify the [hosted runs](TEST_RESULTS.md#hosted-release-checks) for the tag and corrected release branch, including CodeQL on the branch.
 - [ ] C — BLOCKED for rootless engine changes, protected branches and independent advisory resolution. No package or attestation authorization.

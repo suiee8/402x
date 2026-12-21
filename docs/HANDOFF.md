@@ -1,5 +1,15 @@
 # 402x Phase 1 handoff
 
+## Supervised scenarios following b549260
+
+The [operator guide](TESTNET_SCENARIOS.md) covers cases 3–10. All remain **NOT RUN live**. The scenario command binds approval continuations to their case. The seller outage override blocks upstream verify and settle locally. Case 7 exits with a durable pending hint. Case 9 discards the response. The original purchase must remain cached.
+
+Case 10 halts with an unsent transfer. A separate detached approval binds the policy, account, nonce, deadline, ledger head and gas terms. The dedicated buyer can sign only the cancellation and the fixed zero-value gas transaction through this command. Never retry a broadcast. A query-only check verifies matching finalized evidence from both providers. Explicit keyless reconciliation retires the nonce and releases the hold while preserving the halt. The expiry procedure remains separate. Review the direct gas path, independent authority and timing before any live use.
+
+Node 26.15.1 and npm 11.21.3 passed the full offline gate with 746 tests in 42 files, 98.16% branch coverage and 97.80% line coverage. Both compiled worker runs held one reservation and produced zero signatures. All 44 seeded mutations and 22 interruption checks passed. The 274 lock pins, reviewer document and excerpt checks, default and outage Compose configurations, three isolated relay shutdowns and four disposable role probes passed. Probes used a separate local runtime tag. The running installation was not exercised.
+
+No operator keys were enrolled, no original stores were accessed and no on-chain operation was attempted. Independent trust enrollment, isolated funded installations, running sandbox checks, review and explicit authorization remain outstanding. The hosted result for 48a17bd predates these local commits. No push, publication, activation or tag change.
+
 ## Local ledger checks following 48a17bd
 
 The [hosted Phase 1 run](https://github.com/suiee8/402x/actions/runs/50810052255) passed for `48a17bd7264c16e06fbfbdcf1070f485f8e758ba`, matching origin/main at review. It predates the local ledger changes.
