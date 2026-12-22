@@ -1,5 +1,9 @@
 # 402x Phase 1 handoff
 
+## Runtime evidence after 8123ec1
+
+[Phase 1](https://github.com/suiee8/402x/actions/runs/51142333897) stopped on changed vendor evidence. The [updated review](TEST_RESULTS.md#shipping-binary-review) retains all 20 classifications, including nine open findings and six disputes. The pinned OpenSSL 3.5.10 falls inside the revised DTLS range. Keep financial activation blocked. No image, wallet or payment state changed.
+
 ## Offline quote and CLI checks following 4107aee
 
 The [full offline gate](TEST_RESULTS.md#offline-verification-at-3b21f45) passed 753 tests across 42 files for the code at `3b21f453e4c9c47d2ffcddba4ab4d01ef26838b4`. Check [Phase 1](https://github.com/suiee8/402x/actions/workflows/phase1.yml) and [static review](https://github.com/suiee8/402x/actions/workflows/review.yml) against the full SHA of the published revision.

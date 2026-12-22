@@ -18,7 +18,7 @@ These results cover `eeb06aa38dd9ecf9828f6957251eca549e912cbe` on the release br
 
 **PASS for local source scans.** The two pinned Semgrep configurations, Hadolint and OSV reported zero findings. The CycloneDX inventory contained 273 components. **NOT RUN** for local CodeQL. No hosted result is attributed to this unpublished tree.
 
-**BLOCKED for runtime remediation.** Pinned Trivy 0.77.0 with the 2026-12-20 07:12 UTC database reported zero findings at all severities across OS and Node packages for both rebuilt images. The earlier cd5c4cf exports also show zero in both images. The tied results give no reason to switch from Wolfi. They cannot resolve the eight open records or six disputes below.
+**BLOCKED for runtime remediation.** Pinned Trivy 0.77.0 with the 2026-12-20 07:12 UTC database reported zero findings at all severities across OS and Node packages for both rebuilt images. The earlier cd5c4cf exports also show zero in both images. The tied results give no reason to switch from Wolfi. They cannot resolve the nine open records or six disputes below.
 
 | Image             | Docker image ID                                                           | Dockle fatal / warning / info / skipped / passed |
 | ----------------- | ------------------------------------------------------------------------- | ------------------------------------------------ |
@@ -51,7 +51,11 @@ The first repeat collector incorrectly read stdout. Vitest 5 wrote its JSON to a
 
 ## Shipping binary review
 
-The 20 original records now comprise four patches, one version exclusion, one unaffected implementation, eight open findings and six disputes. This assessment covers the pinned Linux x86-64 Node images only. The [Wolfi index](https://packages.wolfi.dev/os/x86_64/APKINDEX.tar.gz) still ends at GCC 16.2.0-r5 and glibc 2.44-r38 for these package lines. The earlier counts below describe their respective checkpoints.
+The 20 original records now comprise three patches, one version exclusion, one unaffected implementation, nine open findings and six disputes. This assessment covers the pinned Linux x86-64 Node images only.
+
+The [22 December OpenSSL advisory](https://openssl-library.org/news/secadv/20261222.txt) supersedes the earlier range for [CVE-2026-95690](https://cveawg.mitre.org/api/cve/CVE-2026-95690). Node embeds 3.5.10, inside the affected range for DTLS. This ninth finding stays open pending a runtime upgrade or verified evidence of non-applicability. [CVE-2026-121481](https://cveawg.mitre.org/api/cve/CVE-2026-121481) still covers only 4.x releases.
+
+[Wolfi](https://packages.wolfi.dev/os/security.json) lists CVE-2026-145112 at 2.44-r37, consistent with the verified GNU source fix. It also lists CVE-2026-146837 at [2.44-r38](https://github.com/wolfi-dev/os/blob/50d938dfe0aeb0e90d016c88f772262eb5b5d020/glibc-2.44.yaml), the installed revision. GNU advisory 0035 still lacks a fix commit. Keep that finding open and retain the catalog restrictions. The earlier counts below describe their respective checkpoints.
 
 ### GCC and glibc findings
 
@@ -249,6 +253,8 @@ All three GCC libraries reference the [GNU GCC 16.2.0 release](https://gitlab.co
 The [Wolfi GCC](https://github.com/wolfi-dev/os/blob/main/gcc.yaml) and [glibc](https://github.com/wolfi-dev/os/blob/main/glibc-2.44.yaml) recipes matched the installed revisions at review time. No newer supported package was identified. Keep the release pins until a reviewed update is available.
 
 ## Review of the 20 historical findings
+
+This earlier snapshot predates the revised OpenSSL and Wolfi records. Use the [shipping binary review](#shipping-binary-review) for current dispositions.
 
 The [workflow](../.github/workflows/phase1.yml) reads the installed packages and embedded OpenSSL version from the runtime, bootstrap and downloader images without network access. A separate host step checks [Wolfi package records](https://packages.wolfi.dev/os/security.json) and the two OpenSSL CVE records against the [original list](#security-scans). The job summary shows one row per ID. Success means the recorded evidence matched. The workflow warns while findings need review and fails on changes to the reviewed package versions or vendor dispositions.
 

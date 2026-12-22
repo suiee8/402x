@@ -96,6 +96,20 @@ for (const [label, count, source, installed] of [
       assert.deepEqual(versions, ['2.44-r34'], id);
       assert.equal(installed, '2.44-r38');
       result = 'Patched in 2.44-r34';
+    } else if (id === 'CVE-2026-145112' || id === 'CVE-2026-146837') {
+      assert.equal(source, 'glibc-2.44', id);
+      assert.equal(installed, '2.44-r38', id);
+      // Keep GNU source ancestry independent of Wolfi's package classification.
+      const url = 'https://gitlab.com/gnutools/glibc/-/raw/master/advisories/GLIBC-SA-2026-';
+      if (id === 'CVE-2026-145112') {
+        assert.deepEqual(versions, ['2.44-r37'], id);
+        assert.equal(result, '[Patched in source](' + url + '0034)', id);
+        result += ' · Wolfi lists 2.44-r37';
+      } else {
+        assert.deepEqual(versions, ['2.44-r38'], id);
+        assert.equal(result, '[No upstream fix listed](' + url + '0035)', id);
+        result += ' · Wolfi lists 2.44-r38. Keep open pending independent confirmation.';
+      }
     } else {
       // New package-level evidence must be reconciled with the upstream revision.
       assert.deepEqual(versions, [], id + ' changed in Wolfi records');
@@ -120,22 +134,30 @@ for (const id of baseline('OpenSSL', 2)) {
   assert.equal(cna.providerMetadata.shortName, 'openssl');
   assert.equal(cna.affected.length, 1);
   const [product] = cna.affected;
-  assert.equal(product.product, 'OpenSSL');
+  assert.equal(cna.providerMetadata.orgId, '3a12439a-ef3a-4c79-92e6-6081a721f1e5');
+  assert.equal(product.vendor, 'OpenSSL Projects');
+  assert.equal(product.product, 'OpenSSL Library');
   assert.equal(product.defaultStatus, 'unaffected');
-  const ranges = product.versions.map(({ version, lessThan, status, changes }) => {
-    assert.equal(status, 'affected');
-    assert.equal(changes, undefined);
-    return version + '..' + lessThan;
-  });
-  const expected = ['4.0.0..4.0.4', '4.1.0..4.1.1'];
+  const ranges = product.versions.map(
+    ({ version, lessThan, status, changes, versionType, ...other }) => {
+      assert.equal(status, 'affected');
+      assert.equal(changes, undefined);
+      assert.equal(versionType, version.startsWith('1.') ? 'custom' : 'semver');
+      assert.deepEqual(other, {});
+      return version + '..' + lessThan;
+    },
+  );
+  const expected = ['4.0.0..4.0.5', '4.1.0..4.1.2'];
   if (id === 'CVE-2026-95690') {
-    expected.push('3.5.0..3.5.10', '3.0.0..3.0.24', '1.1.1..1.1.1zk', '1.0.2..1.0.2zt');
+    expected.push('3.5.0..3.5.11', '3.0.0..3.0.25', '1.1.1..1.1.1zl', '1.0.2..1.0.2zu');
   }
   assert.deepEqual(ranges.sort(), expected.sort(), id);
   rows.push([
     id,
     'Node OpenSSL ' + image.openssl,
-    id === 'CVE-2026-95690' ? 'Patched in 3.5.10' : 'Outside affected ranges',
+    id === 'CVE-2026-95690'
+      ? 'Affected version · DTLS only. Review reachability and upgrade to 3.5.11 or later.'
+      : 'Outside affected ranges',
   ]);
 }
 
@@ -148,10 +170,10 @@ const unaffected = rows.filter(([, , result]) =>
   result.startsWith('Unaffected implementation'),
 ).length;
 const open = rows.length - contested - patched - excluded - unaffected;
-assert.deepEqual([patched, excluded, unaffected, contested, open], [4, 1, 1, 6, 8]);
+assert.deepEqual([patched, excluded, unaffected, contested, open], [3, 1, 1, 6, 9]);
 console.log('## Historical runtime review');
 console.log(
-  'Bootstrap, runtime and downloader match. 4 patched, 1 outside affected versions, 1 unaffected implementation, 6 disputed and 8 pending review. Financial activation remains blocked.\n',
+  'Bootstrap, runtime and downloader match. 3 patched, 1 outside affected versions, 1 unaffected implementation, 6 disputed and 9 pending review. Financial activation remains blocked.\n',
 );
 console.log(
   '| Original finding | Installed | Evidence | Alpine comparison only |\n| --- | --- | --- | --- |',
@@ -174,7 +196,7 @@ console.log(
 );
 if (open || contested)
   console.error(
-    `::warning::Historical runtime remediation is incomplete. ${open} findings need package evidence and ${contested} disputes need independent review. See the job summary.`,
+    `::warning::Historical runtime remediation is incomplete. ${open} findings need further evidence and ${contested} disputes need independent review. See the job summary.`,
   );
 
 console.log('## Debian testing comparison (amd64 only)');

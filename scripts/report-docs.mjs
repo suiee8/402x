@@ -20,7 +20,7 @@ export function documents(add, db, ready) {
     threat = 'docs/THREAT_MODEL.md',
     record = 'docs/TEST_RESULTS.md',
     gates = 'docs/MAINNET_CHECKLIST.md';
-  const results = reviewed(record, 'ab8a646c8bcb65ae03ba715501da6a3055c1da7d');
+  const results = reviewed(record, '7ada42d6126046a86d762ecfeaf8c9cdb2e6ad9a');
   const pointer = (needle) => {
     const i = results.split('\n').findIndex((s) => s.includes(needle));
     assert(i >= 0);
@@ -153,14 +153,14 @@ export function documents(add, db, ready) {
   }
   const risks = 'docs/RESIDUAL_RISKS.md';
   for (const [line, label, , detail] of rows(
-    reviewed(risks, '793d87edf2a71b68a4630b51037d53b8d6035c5e'),
+    reviewed(risks, '8bb7a6ed1bf5cba4eea5644110db803545062ddb'),
   ).slice(2))
     add(15, label, plain(detail), risks + '#L' + line);
   const reviews = [
     [
       'Runtime advisories',
-      'Can the vendor establish patch lineage for the remaining GCC and glibc records?',
-      pointer('eight open findings'),
+      'What evidence resolves the remaining GCC, glibc and OpenSSL findings?',
+      pointer('nine open findings'),
     ],
     [
       'Independent assurance',
