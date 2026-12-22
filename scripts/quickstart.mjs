@@ -4,11 +4,24 @@ import { parseEnv } from 'node:util';
 import assert from 'node:assert/strict';
 import { config, NETWORK, TOKEN } from '../dist/packages/config/index.js';
 import { Ledger } from '../dist/packages/ledger/index.js';
-import { RESOURCE_ID, ENDPOINT, MIME } from '../dist/packages/shared/index.js';
+import { RESOURCE_ID, ENDPOINT, MIME, reason } from '../dist/packages/shared/index.js';
 import { declared, DESCRIPTION } from '../dist/apps/payment-service/src/challenge.js';
 import { purchase } from '../dist/apps/payment-service/src/service.js';
 import { intent, DEMO_TASK } from '../dist/apps/buyer/src/controller.js';
 import { listing } from '../dist/apps/seller/src/resources.js';
+
+const args = process.argv.slice(2);
+const usage =
+  'Usage: node scripts/quickstart.mjs [--price-swap]\nSimulate a quote or a changed price offline. No wallet or network.';
+if (args.length === 1 && ['--help', '-h'].includes(args[0])) {
+  console.log(usage);
+  process.exit(0);
+}
+if (args.length > 1 || (args.length && args[0] !== '--price-swap')) {
+  console.error(usage);
+  process.exit(2);
+}
+const swapped = args[0] === '--price-swap';
 const p = config({
   ...parseEnv(readFileSync('.env.example', 'utf8')),
   BUYER_PUBLIC_ADDRESS: '0x' + '11'.repeat(20),
@@ -23,7 +36,7 @@ const offer = {
       scheme: 'exact',
       network: NETWORK,
       asset: TOKEN,
-      amount: '1000',
+      amount: swapped ? '1001' : '1000',
       payTo: p.recipient,
       maxTimeoutSeconds: 60,
       extra: { name: 'USDC', version: '2' },
@@ -49,20 +62,35 @@ const ctx = {
   },
 };
 try {
-  const result = await purchase(ctx, intent(DEMO_TASK), {
+  const attempt = purchase(ctx, intent(DEMO_TASK), {
     action: 'purchase_registered_resource',
     resourceId: RESOURCE_ID,
   });
-  assert.equal(result.outcome, 'DRY_RUN');
+  if (swapped) {
+    await assert.rejects(attempt, (error) => reason(error) === 'PRICE_MISMATCH');
+  } else {
+    const result = await attempt;
+    assert.equal(result.outcome, 'DRY_RUN');
+    assert.equal(result.priceAtomic, '1000');
+  }
+  const decision = db.log().at(-1).event;
+  assert.equal(decision, swapped ? 'PRICE_MISMATCH' : 'DRY_RUN');
   assert.equal(db.status().exposure, '0');
-  console.log({
-    simulation: true,
-    network: NETWORK,
-    mode: result.outcome,
-    priceAtomic: result.priceAtomic,
-    chargedAtomic: db.status().exposure,
-    auditEvents: db.integrity().events,
-  });
+  console.log('Offline simulation | Mumbai weather |', NETWORK);
+  console.log(
+    'Registered:',
+    String(p.price),
+    '| Offered:',
+    offer.accepts[0].amount,
+    'atomic units',
+  );
+  console.log(
+    decision,
+    '| Exposure:',
+    db.status().exposure,
+    '| Audit events:',
+    db.integrity().events,
+  );
 } finally {
   db.close();
 }

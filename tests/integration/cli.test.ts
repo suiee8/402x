@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { runOperator } from '../../scripts/operator.js';
+import { DEMO_TASK } from '../../apps/buyer/src/controller.js';
 import { dataset } from '../../apps/seller/src/resources.js';
 import { plan, policy, tx } from '../fixtures/data.js';
 
@@ -78,6 +79,24 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks();
   spawn.mockReset();
+});
+
+it.each([
+  ['buy', DEMO_TASK, '--dry-run'],
+  ['scenario', '10', '--dry-run'],
+  ['cancel-signed', '--dry-run'],
+  ['reconcile', '--inspect'],
+  ['verify', '--anchors'],
+  ['anchor', '--requests'],
+])('rejects unexpected arguments to %s before starting Docker', async (...args) => {
+  await expect(runOperator(args, local, live)).rejects.toThrow('UNEXPECTED_ARGUMENT');
+  expect(spawn).not.toHaveBeenCalled();
+});
+
+it('shows help without operator configuration or Docker', async () => {
+  await runOperator(['buy', '--help'], 'invalid config', {});
+  expect(console.log).toHaveBeenCalledWith(expect.stringContaining('node scripts/quickstart.mjs'));
+  expect(spawn).not.toHaveBeenCalled();
 });
 
 it.each([

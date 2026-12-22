@@ -46,6 +46,11 @@ jobs:
         if: runner.os == 'macOS'
         run: echo "$(brew --prefix openssl@3)/bin" >> "$GITHUB_PATH"
       - run: openssl version && npm run verify
+      - name: Exercise the offline quote and price rejection
+        shell: bash
+        run: |
+          node scripts/quickstart.mjs
+          node scripts/quickstart.mjs --price-swap
 
   offline:
     name: Secrets and offline verification

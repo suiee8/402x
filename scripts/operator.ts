@@ -31,7 +31,13 @@ import {
   hash32,
 } from '../packages/shared/index.js';
 
-const raw = () => readFileSync('.env', 'utf8');
+function raw() {
+  try {
+    return readFileSync('.env', 'utf8');
+  } catch {
+    throw new GuardError('CONFIG_UNAVAILABLE');
+  }
+}
 const app = 'dist/apps/payment-service/src/main.js';
 const ai = 'dist/apps/planner/src/main.js';
 const file = 'infra/compose.yaml';
@@ -245,12 +251,33 @@ export async function confirmRelease(
     terminal.close();
   }
 }
+const help = [
+  'Offline simulation (after npm run build): node scripts/quickstart.mjs',
+  'Configured sandbox: npm run buyer:dry-run, npm run payments:status, npm run audit:verify',
+  'See docs/TESTNET_SETUP.md for prerequisites and docs/INCIDENT_RESPONSE.md for recovery.',
+  'Never run setup to recover an existing installation.',
+].join('\n');
+
 export async function runOperator(
-  [op, argument] = process.argv.slice(2),
-  content = raw(),
+  args = process.argv.slice(2),
+  content?: string,
   env: NodeJS.ProcessEnv = process.env,
 ) {
-  const { p, parsed } = publicConfig(content, env, op === 'dry-run');
+  const [op, argument] = args;
+  if (args.length <= 2 && ['--help', '-h'].includes(args.at(-1) ?? '')) {
+    console.log(help);
+    return;
+  }
+  // Never silently drop a qualifier on an operation that can change accounting.
+  check(
+    args.length <= 2 &&
+      (argument === undefined ||
+        ['buy', 'dry-run', 'e2e', 'approve', 'scenario'].includes(op ?? '') ||
+        (op === 'verify' && argument === '--anchor') ||
+        (op === 'anchor' && argument === '--request')),
+    'UNEXPECTED_ARGUMENT',
+  );
+  const { p, parsed } = publicConfig(content ?? raw(), env, op === 'dry-run');
   const cliEnv = { ...env, ...parsed };
   function docker(args: string[], input?: unknown, display = false, timeout = 150000) {
     const r = spawnSync('docker', [...compose, ...args], {
@@ -509,8 +536,14 @@ export async function runOperator(
 }
 if (import.meta.main)
   runOperator().catch((e) => {
-    console.error(
-      'Stopped safely. ' + reason(e) + '. Inspect payments:status before another request.',
-    );
+    const code = reason(e);
+    if (code === 'CONFIG_UNAVAILABLE')
+      console.error('Cannot read .env. Check the installation directory.\n' + help);
+    else if (code === 'UNEXPECTED_ARGUMENT')
+      console.error('Unexpected argument. Run node dist/scripts/operator.js --help for usage.');
+    else
+      console.error(
+        'Stopped safely. ' + code + '. Inspect payments:status before another request.',
+      );
     process.exitCode = 1;
   });
