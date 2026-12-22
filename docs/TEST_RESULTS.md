@@ -1,5 +1,13 @@
 # Phase 1 verification record
 
+## Offline verification at 3b21f45
+
+The [quickstart and CLI revision](https://github.com/suiee8/402x/commit/3b21f453e4c9c47d2ffcddba4ab4d01ef26838b4) passed `npm run verify` in a disposable Windows checkout with Node.js 26.15.1, npm 11.21.3 and OpenSSL 4.1.0. A fresh `npm ci --ignore-scripts` and `npm run build` preceded the checks.
+
+All **753 tests across 42 files** passed, with 97.80% line coverage and 98.16% branch coverage. Both compiled four-worker exercises recorded one reservation and zero signatures. The [two offline quotes](../README.md#quickstart) produced `DRY_RUN` and `PRICE_MISMATCH`, each with four audit events and zero exposure.
+
+The [lost-response scenario](../README.md#see-what-happens-after-a-lost-response) used synthetic payment evidence. No live settlement or model call was part of this run. Earlier results below apply to their named revisions.
+
 ## Offline evidence at eeb06aa
 
 These results cover `eeb06aa38dd9ecf9828f6957251eca549e912cbe` on the release branch. Generated JSON, tar archives, coverage, checkpoints and reports stay out of Git. Compare the revision field in the local report to the checkout before relying on it.

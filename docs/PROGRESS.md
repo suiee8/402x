@@ -2,6 +2,10 @@
 
 ## Current local evidence
 
+The [quickstart and CLI revision](TEST_RESULTS.md#offline-verification-at-3b21f45) passed 753 offline tests in 42 files, including seven new CLI checks. The [recovery demo](../README.md#see-what-happens-after-a-lost-response) reproduces a lost response with synthetic evidence.
+
+## Earlier scenario checks
+
 The [supervised scenario implementation](HANDOFF.md#supervised-scenarios-following-b549260) passed 746 offline tests in 42 files. See the [case guide](TESTNET_SCENARIOS.md) for the dedicated outage configuration and signed cancellation. None of cases 3–10 has live evidence.
 
 The [ledger review](HANDOFF.md#local-ledger-checks-following-48a17bd) passed 699 tests in 40 files. Resume checks all purchases sharing the halt. See [cases 3 through 10](TESTNET_SETUP.md#readiness-for-cases-3-through-10) for the outstanding live requirements.

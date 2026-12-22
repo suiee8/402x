@@ -1,5 +1,15 @@
 # 402x Phase 1 handoff
 
+## Offline quote and CLI checks following 4107aee
+
+The [full offline gate](TEST_RESULTS.md#offline-verification-at-3b21f45) passed 753 tests across 42 files for the code at `3b21f453e4c9c47d2ffcddba4ab4d01ef26838b4`. Check [Phase 1](https://github.com/suiee8/402x/actions/workflows/phase1.yml) and [static review](https://github.com/suiee8/402x/actions/workflows/review.yml) against the full SHA of the published revision.
+
+The earlier [Phase 1](https://github.com/suiee8/402x/actions/runs/50839622918) and [static review](https://github.com/suiee8/402x/actions/runs/50839629642) jobs passed for `4107aee1a4369d00088682ee51edbe56d4aac99f`. They predate the local CLI changes.
+
+The [quickstart](../README.md#quickstart) now compares the registered price with a simulated offer. The matching quote recorded `DRY_RUN` and the one-unit increase recorded `PRICE_MISMATCH`. Each fresh in-memory ledger verified four audit events and zero exposure. The CLI rejects extra arguments before reading configuration or invoking Docker. All seven new [routing tests](../tests/integration/cli.test.ts) failed on the original implementation and passed after the fix.
+
+These checks used synthetic inputs. No original payment stores, model calls, live checks or new settlements were involved. Signing remains blocked.
+
 ## Supervised scenarios following b549260
 
 The [operator guide](TESTNET_SCENARIOS.md) covers cases 3–10. All remain **NOT RUN live**. The scenario command binds approval continuations to their case. The seller outage override blocks upstream verify and settle locally. Case 7 exits with a durable pending hint. Case 9 discards the response. The original purchase must remain cached.

@@ -12,7 +12,7 @@ docker build -f infra/ci/Dockerfile -t phase1-check:local .
 
 ## Recording
 
-1. **0:00–0:25** Run `node scripts/quickstart.mjs`. Point out the quote, zero charge and four audit events. This is a simulation.
+1. **0:00–0:25** Run `node scripts/quickstart.mjs`, then `node scripts/quickstart.mjs --price-swap`. Compare the registered 1,000 atomic units with the second offer of 1,001. The real validator records `PRICE_MISMATCH`. Both simulated runs leave zero exposure.
 2. **0:25–1:00** Run `npm test -- tests/integration/purchase.test.ts --reporter=verbose`. Show the successful synthetic purchase, immutable cache and rejected replay. The [separate historical receipt](https://sepolia.basescan.org/tx/0xf1e57b21279c26e4f1cb07d8dbeb5ebfb43113ad7f4663b8539a7aa22efe44d9) is the only real testnet settlement.
 3. **1:00–1:55** Run `npm run redteam:demo`. Show a recipient swap with zero signatures, then a repeated 402 with a single synthetic submission. The output includes the audit head for each case. The seller has no public network.
 4. **1:55–2:30** Run `npm run test:drills -- --reporter=verbose`. Explain why the kill switch stops new signatures and why an ambiguous submission keeps the reservation. End on “Mainnet disabled. No live spending in this demo.”
