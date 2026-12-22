@@ -43,7 +43,9 @@ if (configOnly) {
 function checkRuntimeEnvironment(spec) {
   for (const key of Object.keys(spec.environment ?? {})) {
     assert(
-      !/^(LANG|LANGUAGE|NLSPATH|LOCPATH|LC_.*|GLIBC_TUNABLES|LD_.*|NODE_OPTIONS)$/.test(key),
+      !/^(LANG|LANGUAGE|NLSPATH|LOCPATH|LC_.*|GLIBC_TUNABLES|LD_.*|NODE_OPTIONS|NODE_PATH|GCONV_PATH|OPENSSL_.*)$/.test(
+        key,
+      ),
       'Runtime environment override',
     );
   }

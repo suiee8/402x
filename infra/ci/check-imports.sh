@@ -15,4 +15,14 @@ if grep -Eq '^(glob(64)?|regcomp|regexec|catopen|_ZSt10from_chars.*)$' <<< "$imp
   echo 'Reassess direct Node imports against the runtime review.' >&2
   exit 1
 fi
-echo 'Confirmed posix_memalign in aligned new and the reviewed Node import set.'
+# Include the C++ runtime in the POSIX pattern and catalog review. Check both
+# lists independently, since a missing symbol table cannot establish absence.
+for binary in /nodebin /std.so; do
+  symbols=$(objdump -T "$binary" | awk '$3 == "*UND*" {print $NF}')
+  test -n "$symbols"
+  if grep -Eq '^(__)?(glob(64)?|regcomp|regexec|re_compile_pattern|re_search(_2)?|re_match(_2)?|catopen)$' <<< "$symbols"; then
+    echo "Reassess pattern and catalog imports in $binary." >&2
+    exit 1
+  fi
+done
+echo 'Confirmed posix_memalign in aligned new and reviewed Node and libstdc++ imports.'

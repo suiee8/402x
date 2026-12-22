@@ -51,9 +51,11 @@ function fetchText(url, alternate, retries = 2) {
         '35',
         '--retry',
         '1',
+        '--retry-max-time',
+        '100',
         url,
       ],
-      { encoding: 'utf8', timeout: 75000 },
+      { encoding: 'utf8', timeout: 140000 },
     );
   } catch (error) {
     // Start a fresh public GET after interrupted TLS or a partial transfer.
@@ -104,7 +106,17 @@ for (const [id, [number, sha]] of Object.entries(glibc)) {
     results[id] = '[Patched in source](' + url + ')';
   } else {
     assert(!/^Fix-Commit:/m.test(advisory), id + ' has new patch information');
-    results[id] = '[No upstream fix listed](' + url + ')';
+    // Advisory 0035 has no Fix-Commit field. Verify the stable-branch backport itself.
+    assert.equal(id, 'CVE-2026-146837');
+    const patch = 'cea36da5af2b359541efc2401dc256b8458af2ef';
+    const origin = '11c1c2a94c5b5c22a028cfc98f4e8974f5305add';
+    const api = 'https://gitlab.com/api/v4/projects/gnutools%2Fglibc/repository/commits/';
+    const stable = JSON.parse(fetchText(api + patch));
+    assert.equal(stable.id, patch);
+    assert(stable.title.startsWith(id + ': catgets: Restrict path traversal in catopen'));
+    assert(stable.message.includes('cherry picked from commit ' + origin));
+    assert(includesCommit('glibc', patch), id);
+    results[id] = '[Patched in source](https://gitlab.com/gnutools/glibc/-/commit/' + patch + ')';
   }
 }
 for (const [id, sha] of Object.entries(gcc)) {
@@ -115,6 +127,16 @@ for (const [id, sha] of Object.entries(gcc)) {
 const backport = '3723bab816971351f3ba34b89c803f89d01bcbc4';
 const reviewed = 'feac724ca2f7ec4f085dd51aed941c6afe723b4e';
 const commits = 'https://gitlab.com/api/v4/projects/gnutools%2Fgcc/repository/commits/';
+// The GCC 16 branch carries distinct commits for the parallel and vector headers.
+for (const [id, revision] of [
+  ['CVE-2026-114690', 'f5808934bc17cb5b27f2fd0a652407cda41a04fa'],
+  ['CVE-2026-114691', '2ab9ded76e8714b1654260ac68a815c20567cc09'],
+]) {
+  const stable = JSON.parse(fetchText(commits + revision));
+  assert.equal(stable.id, revision);
+  assert(stable.message.includes('cherry picked from commit ' + gcc[id]), id);
+  assert(!includesCommit('gcc', revision), id + ' needs GCC 16 reassessment');
+}
 const fix = JSON.parse(fetchText(commits + backport));
 assert.equal(fix.id, backport);
 assert(fix.message.includes('cherry picked from commit ' + gcc['CVE-2026-115455']));
@@ -125,6 +147,29 @@ assert(!includesCommit('gcc', backport), 'Reassess the installed GCC source');
 
 // Reconcile only the recorded IDs, keeping the Debian verdict separate from Wolfi.
 const tracker = 'https://security-tracker.debian.org/tracker/';
+// Disputes are separate from patch evidence. A changed rationale needs review.
+for (const [id, reference] of [
+  ['CVE-2010-4756', 'Applications using glob need to impose limits for themselves'],
+  ['CVE-2019-9192', 'https://sourceware.org/bugzilla/show_bug.cgi?id=24269'],
+  ['CVE-2019-1010022', '22850'],
+  ['CVE-2019-1010023', '22851'],
+  ['CVE-2019-1010024', '22852'],
+  ['CVE-2019-1010025', '22853'],
+]) {
+  const notes = fetchText(tracker + id)
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ');
+  const expected = /^\d+$/.test(reference)
+    ? 'Not treated as a security issue by upstream https://sourceware.org/bugzilla/show_bug.cgi?id=' +
+      reference
+    : reference;
+  assert(
+    notes.includes(id) &&
+      notes.includes('Notes ') &&
+      notes.split('Notes ').at(-1).includes(expected),
+    id,
+  );
+}
 const page = fetchText(tracker + 'source-package/gcc-16');
 // Debian omits the open section when no issues remain. Require positive
 // evidence for each reviewed ID inside the resolved section itself.

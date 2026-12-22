@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createReadStream, existsSync, readFileSync, realpathSync } from 'node:fs';
-import { isBuiltin } from 'node:module';
+import { globalPaths, isBuiltin } from 'node:module';
 import { DatabaseSync } from 'node:sqlite';
 import { createSecureContext, rootCertificates } from 'node:tls';
 import { lookup } from 'node:dns/promises';
@@ -65,12 +65,31 @@ if (process.argv[2] === 'alpine') {
   );
 } else {
   assert.equal(process.arch, 'x64');
-  assert.equal(process.env.NODE_OPTIONS, '--no-addons --no-experimental-ffi --disable-sigusr1');
+  assert.equal(
+    process.env.NODE_OPTIONS,
+    '--no-addons --no-experimental-ffi --disable-sigusr1 --no-global-search-paths',
+  );
+  assert.deepEqual(globalPaths, []);
+  assert(!existsSync('/etc/ld.so.preload'));
+  // Require kernel heap randomization too. This is not proof of per-thread entropy.
+  assert.equal(readFileSync('/proc/sys/kernel/randomize_va_space', 'utf8').trim(), '2');
+  // Test the actual Node TLS interface. This does not patch embedded OpenSSL.
+  createSecureContext({ secureProtocol: 'TLS_method' });
+  for (const protocol of ['DTLS', 'DTLSv1', 'DTLSv1_2']) {
+    for (const role of ['', '_client', '_server']) {
+      const secureProtocol = protocol + role + '_method';
+      assert.throws(() => createSecureContext({ secureProtocol }), {
+        code: 'ERR_TLS_INVALID_PROTOCOL_METHOD',
+      });
+    }
+  }
   assert.equal(isBuiltin('node:ffi'), false);
   assert.throws(() => process.dlopen({ exports: {} }, '/absent.node'), {
     code: 'ERR_DLOPEN_DISABLED',
   });
-  assert(!Object.keys(process.env).some((key) => key.startsWith('LD_')));
+  assert(
+    !Object.keys(process.env).some((key) => /^(LD_|OPENSSL_|GCONV_PATH$|NODE_PATH$)/.test(key)),
+  );
   assert.equal(process.env.GLIBC_TUNABLES, 'glibc.pthread.stack_cache_size=0');
   const loader = '/lib64/ld-linux-x86-64.so.2';
   const { sharedObjects } = process.report.getReport();

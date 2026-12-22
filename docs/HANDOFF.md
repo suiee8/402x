@@ -1,5 +1,9 @@
 # 402x Phase 1 handoff
 
+## Runtime review after 7fbc534
+
+[Phase 1 at 7fbc534](https://github.com/suiee8/402x/actions/runs/51145157982) passed before this follow-up. The [shipping review](TEST_RESULTS.md#shipping-binary-review) now ties the catopen correction to the installed source and package. Six GCC records, one glibc regex record and the embedded OpenSSL DTLS record remain open. All six disputes retain their separate status. Keep financial activation blocked. No release tag or persistent payment state is involved.
+
 ## Runtime evidence after 8123ec1
 
 [Phase 1](https://github.com/suiee8/402x/actions/runs/51142333897) stopped on changed vendor evidence. The [updated review](TEST_RESULTS.md#shipping-binary-review) retains all 20 classifications, including nine open findings and six disputes. The pinned OpenSSL 3.5.10 falls inside the revised DTLS range. Keep financial activation blocked. No image, wallet or payment state changed.

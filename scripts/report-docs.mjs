@@ -20,7 +20,7 @@ export function documents(add, db, ready) {
     threat = 'docs/THREAT_MODEL.md',
     record = 'docs/TEST_RESULTS.md',
     gates = 'docs/MAINNET_CHECKLIST.md';
-  const results = reviewed(record, '7ada42d6126046a86d762ecfeaf8c9cdb2e6ad9a');
+  const results = reviewed(record, 'fa34fcaf3826b6dcd3248ff9f16554573c39df4b');
   const pointer = (needle) => {
     const i = results.split('\n').findIndex((s) => s.includes(needle));
     assert(i >= 0);
@@ -153,14 +153,14 @@ export function documents(add, db, ready) {
   }
   const risks = 'docs/RESIDUAL_RISKS.md';
   for (const [line, label, , detail] of rows(
-    reviewed(risks, '8bb7a6ed1bf5cba4eea5644110db803545062ddb'),
+    reviewed(risks, '191d699b205833f5c650f14ce160875abd0c15ff'),
   ).slice(2))
     add(15, label, plain(detail), risks + '#L' + line);
   const reviews = [
     [
       'Runtime advisories',
       'What evidence resolves the remaining GCC, glibc and OpenSSL findings?',
-      pointer('nine open findings'),
+      pointer('eight open findings'),
     ],
     [
       'Independent assurance',

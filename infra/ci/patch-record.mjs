@@ -91,6 +91,7 @@ for (const [label, count, source, installed] of [
     }
     if (disputed.has(id)) {
       assert.deepEqual(versions, ['0'], id);
+      assert.equal(result, id === 'CVE-2010-4756' ? 'Review required' : 'Registry dispute', id);
       result = result === 'Registry dispute' ? 'Wolfi and registry dispute' : 'Wolfi dispute';
     } else if (id === 'CVE-2026-146838') {
       assert.deepEqual(versions, ['2.44-r34'], id);
@@ -107,8 +108,12 @@ for (const [label, count, source, installed] of [
         result += ' · Wolfi lists 2.44-r37';
       } else {
         assert.deepEqual(versions, ['2.44-r38'], id);
-        assert.equal(result, '[No upstream fix listed](' + url + '0035)', id);
-        result += ' · Wolfi lists 2.44-r38. Keep open pending independent confirmation.';
+        assert.equal(
+          result,
+          '[Patched in source](https://gitlab.com/gnutools/glibc/-/commit/cea36da5af2b359541efc2401dc256b8458af2ef)',
+          id,
+        );
+        result += ' · Wolfi lists 2.44-r38. GNU advisory 0035 still lacks a fix field.';
       }
     } else {
       // New package-level evidence must be reconciled with the upstream revision.
@@ -118,7 +123,7 @@ for (const [label, count, source, installed] of [
       assert.equal(label, 'GCC');
       result = 'Unaffected implementation · aligned new uses posix_memalign on this build';
     } else if (id === 'CVE-2026-146837') {
-      result += ' · Image sets LANG=C, LC_ALL=C and NLSPATH=/dev/null. Mitigation only.';
+      result += ' · Catalog restrictions retained.';
     }
     rows.push([id, label + ' ' + installed, result]);
   }
@@ -170,10 +175,10 @@ const unaffected = rows.filter(([, , result]) =>
   result.startsWith('Unaffected implementation'),
 ).length;
 const open = rows.length - contested - patched - excluded - unaffected;
-assert.deepEqual([patched, excluded, unaffected, contested, open], [3, 1, 1, 6, 9]);
+assert.deepEqual([patched, excluded, unaffected, contested, open], [4, 1, 1, 6, 8]);
 console.log('## Historical runtime review');
 console.log(
-  'Bootstrap, runtime and downloader match. 3 patched, 1 outside affected versions, 1 unaffected implementation, 6 disputed and 9 pending review. Financial activation remains blocked.\n',
+  'Bootstrap, runtime and downloader match. 4 patched, 1 outside affected versions, 1 unaffected implementation, 6 disputed and 8 pending review. Financial activation remains blocked.\n',
 );
 console.log(
   '| Original finding | Installed | Evidence | Alpine comparison only |\n| --- | --- | --- | --- |',

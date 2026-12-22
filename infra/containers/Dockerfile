@@ -11,11 +11,11 @@ RUN apk --root=/rootfs --keys-dir=/etc/apk/keys --repositories-file=/etc/apk/rep
     --no-cache --no-scripts add libatomic=16.2.0-r5
 
 FROM scratch AS node-only
-# Limit catopen catalog lookup in every shipping role while GLIBC-SA-2026-0035 is open.
+# Retain catalog restrictions alongside the GLIBC-SA-2026-0035 backport.
 ENV LANG=C LC_ALL=C NLSPATH=/dev/null
 # Avoid retaining unused pthread stacks and loading application-supplied native code.
 ENV GLIBC_TUNABLES=glibc.pthread.stack_cache_size=0 \
-    NODE_OPTIONS="--no-addons --no-experimental-ffi --disable-sigusr1"
+    NODE_OPTIONS="--no-addons --no-experimental-ffi --disable-sigusr1 --no-global-search-paths"
 COPY --from=assemble /rootfs/ /
 COPY --from=deps /usr/local/bin/node /nodejs/bin/node
 COPY --from=deps /usr/local/LICENSE /nodejs/LICENSE
