@@ -2,6 +2,8 @@
 
 ## Current local evidence
 
+The [local runtime review](HANDOFF.md#local-runtime-hardening-after-257d1e0) passed 762 offline tests in 42 files. The new checks cover local endpoint selection and child-process environment restrictions. The relay startup period is also checked by the configuration-only isolation test. No new settlement or financial activation is authorized.
+
 The [quickstart and CLI revision](TEST_RESULTS.md#offline-verification-at-3b21f45) passed 753 offline tests in 42 files, including seven new CLI checks. The [recovery demo](../README.md#see-what-happens-after-a-lost-response) reproduces a lost response with synthetic evidence.
 
 ## Earlier scenario checks

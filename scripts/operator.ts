@@ -1,5 +1,6 @@
 // Trusted local CLI. Container roles exchange typed JSON through separate stdin/stdout pipes.
 import { spawnSync } from 'node:child_process';
+import { localRuntime } from './local-runtime.js';
 import { readFileSync } from 'node:fs';
 import { realpathSync, writeFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -278,7 +279,7 @@ export async function runOperator(
     'UNEXPECTED_ARGUMENT',
   );
   const { p, parsed } = publicConfig(content ?? raw(), env, op === 'dry-run');
-  const cliEnv = { ...env, ...parsed };
+  const cliEnv = { ...localRuntime(env), ...parsed };
   function docker(args: string[], input?: unknown, display = false, timeout = 150000) {
     const r = spawnSync('docker', [...compose, ...args], {
       env: cliEnv,

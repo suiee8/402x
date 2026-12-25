@@ -3,11 +3,17 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { parseEnv } from 'node:util';
 import { z } from 'zod';
 import { takeDevelopmentInput } from '../infra/containers/dev-key.mjs';
+import { localRuntime } from '../dist/scripts/local-runtime.js';
 
 const action = process.argv[2];
 const opts = { encoding: 'utf8', windowsHide: true, maxBuffer: 65536 };
 function run(program, args, input) {
-  const r = spawnSync(program, args, { ...opts, input, timeout: 120000 });
+  const r = spawnSync(program, args, {
+    ...opts,
+    env: localRuntime(process.env),
+    input,
+    timeout: 120000,
+  });
   if (r.status !== 0) throw new Error('SETUP_COMMAND_FAILED');
   return r.stdout;
 }
@@ -72,6 +78,7 @@ try {
     [...compose, 'build', 'wallet-init', ...(fresh ? ['state-init'] : [])],
     {
       stdio: 'inherit',
+      env: localRuntime(process.env),
       windowsHide: true,
       timeout: 600000,
     },

@@ -1,5 +1,13 @@
 # 402x Phase 1 handoff
 
+## Local runtime hardening after 257d1e0
+
+The operator and setup launcher now pin the local Docker endpoint, reject conflicting Docker, Compose and builder overrides, and exclude unrelated environment variables from child processes. Windows uses the Docker Desktop Linux pipe. Linux uses the standard local Docker socket. Review the endpoint explicitly before migrating to a rootless or nonstandard installation. This assumes trusted executables, local configuration, host and Docker administration.
+
+The witness relay now has the same health-check startup period as the other relays. Use the checked-in Compose file without the temporary health override. All 762 offline tests passed on Windows with Node 26.15.1, including nine new launcher checks. The lockfile check, config-only isolation check and local Compose configuration check also passed. The worker exercises used disposable stores and recorded no signatures.
+
+No signing, wallet setup, settlement, release or persistent ledger change was performed during this hardening pass. Prior runtime findings remain open. Keep the legacy installation keyless and activation blocked.
+
 ## Runtime review after 7fbc534
 
 [Phase 1 at 7fbc534](https://github.com/suiee8/402x/actions/runs/51145157982) passed before this follow-up. The [shipping review](TEST_RESULTS.md#shipping-binary-review) now ties the catopen correction to the installed source and package. Six GCC records, one glibc regex record and the embedded OpenSSL DTLS record remain open. All six disputes retain their separate status. Keep financial activation blocked. No release tag or persistent payment state is involved.

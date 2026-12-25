@@ -120,6 +120,7 @@ for (const [name, spec] of Object.entries(services)) {
   });
   assert.deepEqual(actual.sort(), mounts[name].sort());
   if (name.endsWith('-relay')) {
+    assert.equal(spec.healthcheck.start_period, '20s');
     assert.deepEqual(Object.keys(spec.networks), [name.replace('-relay', '-only')]);
     assert.equal(spec.stop_grace_period, '40s');
   } else {

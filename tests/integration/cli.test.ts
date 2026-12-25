@@ -100,6 +100,45 @@ it('shows help without operator configuration or Docker', async () => {
 });
 
 it.each([
+  ['DOCKER_HOST', 'tcp://example.invalid:2376'],
+  ['Docker_Context', 'other'],
+  ['DOCKER_CONFIG', 'unreviewed'],
+  ['COMPOSE_PROJECT_NAME', 'other'],
+  ['compose_file', 'other.yml'],
+  ['COMPOSE_PROFILES', 'cli'],
+  ['BUILDX_BUILDER', 'other'],
+  ['DOCKER_CUSTOM_HEADERS', 'other'],
+])('refuses %s overrides before starting a child', async (name, value) => {
+  await expect(invoke('payments:status', { [name]: value })).rejects.toThrow('UNSAFE_ENV');
+  expect(spawn).not.toHaveBeenCalled();
+});
+
+it('passes only public configuration and local runtime settings to Docker', async () => {
+  await invoke('payments:status', {
+    PATH: 'local-bin',
+    CLOUD_TOKEN: 'private',
+    NODE_OPTIONS: 'unexpected',
+    HTTPS_PROXY: 'unexpected',
+    X402_ANCHOR_DIR: 'private',
+  });
+  expect(spawn).toHaveBeenCalledTimes(1);
+  const options = spawn.mock.calls[0]?.[2] as { env: NodeJS.ProcessEnv };
+  expect(options.env).toEqual({
+    ...Object.fromEntries(
+      local
+        .split(/\r?\n/)
+        .filter((line) => /^[A-Z_0-9]+=/.test(line))
+        .map((line) => line.split('=')),
+    ),
+    PATH: 'local-bin',
+    DOCKER_HOST:
+      process.platform === 'win32'
+        ? 'npipe:////./pipe/dockerDesktopLinuxEngine'
+        : 'unix:///var/run/docker.sock',
+  });
+});
+
+it.each([
   ['payments:status', 'ops/status'],
   ['budget:status', 'ops/status'],
   ['emergency:status', 'ops/status'],

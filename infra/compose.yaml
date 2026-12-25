@@ -57,6 +57,7 @@ services:
         ['CMD', '/nodejs/bin/node', '-e', "require('node:fs').statSync('/witness/upstream.sock')"]
       interval: 20s
       start_interval: 2s
+      start_period: 20s
       timeout: 8s
   rpc-relay:
     <<: *image
