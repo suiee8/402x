@@ -178,10 +178,10 @@ const open = rows.length - contested - patched - excluded - unaffected;
 assert.deepEqual([patched, excluded, unaffected, contested, open], [4, 1, 1, 6, 8]);
 console.log('## Historical runtime review');
 console.log(
-  'Bootstrap, runtime and downloader match. 4 patched, 1 outside affected versions, 1 unaffected implementation, 6 disputed and 8 pending review. Financial activation remains blocked.\n',
+  'Historical Wolfi bootstrap, runtime and downloader match. 4 patched, 1 outside affected versions, 1 unaffected implementation, 6 disputed and 8 pending review. Financial activation remains blocked.\n',
 );
 console.log(
-  '| Original finding | Installed | Evidence | Alpine comparison only |\n| --- | --- | --- | --- |',
+  '| Original finding | Installed | Evidence | Shipping musl |\n| --- | --- | --- | --- |',
 );
 for (const [id, lib, result] of rows) {
   const comparison = lib.startsWith('glibc')
@@ -194,7 +194,7 @@ for (const [id, lib, result] of rows) {
   );
 }
 console.log(
-  '\nAlpine is a CI-only comparison. All six dispute classifications were verified. None counts as a patch.',
+  '\nShipping musl omits glibc. The Wolfi baseline is historical. All six dispute classifications were verified. None counts as a patch.',
 );
 console.log(
   '\n[Wolfi package records](https://packages.wolfi.dev/os/security.json). Contested entries are not patch confirmations.',
@@ -206,5 +206,5 @@ if (open || contested)
 
 console.log('## Debian testing comparison (amd64 only)');
 console.log(
-  'The [GCC 16 tracker](https://security-tracker.debian.org/tracker/source-package/gcc-16) lists all seven reviewed IDs as resolved, including CVE-2026-115455. The Debian development header comparison cannot establish which header built Node. Both glibc records remain open. The shipping image assessment is unchanged.',
+  'The [GCC 16 tracker](https://security-tracker.debian.org/tracker/source-package/gcc-16) lists all seven reviewed IDs as resolved, including CVE-2026-115455. The Debian development header comparison cannot establish which header built Node. Both glibc records remain open. These Debian results do not establish Alpine patch status.',
 );

@@ -105,26 +105,46 @@ jobs:
           docker build -f infra/containers/Dockerfile -t x402-phase1-runtime:local .
           docker build -f infra/containers/Dockerfile --target node-only -t x402-phase1-downloader:local .
           for role in bootstrap runtime downloader; do
-            docker run --rm -i --network none --read-only --cap-drop ALL --security-opt no-new-privileges "x402-phase1-$role:local" --input-type=module - < infra/ci/runtime.mjs | tee "$RUNNER_TEMP/$role.json"
+            docker run --rm -i --network none --read-only --cap-drop ALL --security-opt no-new-privileges "x402-phase1-$role:local" --input-type=module - alpine shipping < infra/ci/runtime.mjs | tee "$RUNNER_TEMP/musl-$role.json"
           done
+          cmp "$RUNNER_TEMP/musl-runtime.json" "$RUNNER_TEMP/musl-bootstrap.json"
+          cmp "$RUNNER_TEMP/musl-runtime.json" "$RUNNER_TEMP/musl-downloader.json"
           docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
             --tmpfs /tmp:rw,noexec,nosuid,nodev,size=16m,uid=65532 \
             -v "$PWD/scripts/check-workers.mjs:/app/scripts/check-workers.mjs:ro" \
             -v "$PWD/.env.example:/app/.env.example:ro" \
             x402-phase1-runtime:local scripts/check-workers.mjs
           node scripts/check-relays.mjs
-      - name: Verify the reviewed x86-64 allocator and Node imports
+          node scripts/check-bridge.mjs
+      - name: Retain the historical Wolfi comparison and import checks
         shell: bash
         run: |
           set -euo pipefail
-          id=$(docker create --network none --read-only --cap-drop ALL --security-opt no-new-privileges x402-phase1-runtime:local)
+          docker build -f infra/ci/Wolfi.Dockerfile --target bootstrap -t x402-wolfi-bootstrap:check .
+          docker build -f infra/ci/Wolfi.Dockerfile -t x402-wolfi-runtime:check .
+          docker build -f infra/ci/Wolfi.Dockerfile --target node-only -t x402-wolfi-downloader:check .
+          for role in bootstrap runtime downloader; do
+            docker run --rm -i --network none --read-only --cap-drop ALL --security-opt no-new-privileges "x402-wolfi-$role:check" --input-type=module - < infra/ci/runtime.mjs | tee "$RUNNER_TEMP/$role.json"
+          done
+          id=$(docker create --network none --read-only --cap-drop ALL --security-opt no-new-privileges x402-wolfi-runtime:check)
           trap 'docker rm "$id" >/dev/null' EXIT
           docker cp "$id:/usr/lib/libstdc++.so.6.0.36" "$RUNNER_TEMP/libstd.so"
           docker cp "$id:/nodejs/bin/node" "$RUNNER_TEMP/nodebin"
           docker run --rm -i --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
             -v "$RUNNER_TEMP/libstd.so:/std.so:ro" -v "$RUNNER_TEMP/nodebin:/nodebin:ro" \
             phase1-check:local bash -euo pipefail < infra/ci/check-imports.sh
-      - name: Compare Alpine musl on x64 with no payment stores
+      - name: Verify the shipping musl allocator and imports
+        shell: bash
+        run: |
+          set -euo pipefail
+          id=$(docker create --network none --read-only --cap-drop ALL --security-opt no-new-privileges x402-phase1-runtime:local)
+          trap 'docker rm "$id" >/dev/null' EXIT
+          docker cp "$id:/usr/lib/libstdc++.so.6.0.34" "$RUNNER_TEMP/libstd.so"
+          docker cp "$id:/nodejs/bin/node" "$RUNNER_TEMP/nodebin"
+          docker run --rm -i --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
+            -v "$RUNNER_TEMP/libstd.so:/std.so:ro" -v "$RUNNER_TEMP/nodebin:/nodebin:ro" \
+            phase1-check:local bash -euo pipefail -s -- musl < infra/ci/check-imports.sh
+      - name: Compare the Alpine reference on x64 with no payment stores
         shell: bash
         run: |
           set -euo pipefail
@@ -136,6 +156,7 @@ jobs:
             -v "$PWD/scripts/check-workers.mjs:/app/scripts/check-workers.mjs:ro" \
             -v "$PWD/.env.example:/app/.env.example:ro" \
             x402-phase1-alpine:check scripts/check-workers.mjs
+          cmp "$RUNNER_TEMP/musl-runtime.json" "$RUNNER_TEMP/candidate.json"
           node scripts/check-relays.mjs --alpine
       - name: Recheck the 20 historical findings against vendor patch records
         shell: bash

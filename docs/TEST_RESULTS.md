@@ -1,5 +1,14 @@
 # Phase 1 verification record
 
+## Musl runtime review
+
+The following results supersede the older Wolfi deployment assessment for the three rebuilt 402x images only. They do not cover other programs, hosts, previously saved images or the separate model server.
+
+- Local x86-64 image checks confirmed Node 26.15.1, musl 1.2.6-r7, libatomic, libgcc and libstdc++ 15.2.0-r9, and embedded OpenSSL 3.5.10 across runtime, bootstrap and downloader. The package inventory and loaded libraries showed no glibc. The prior glibc findings CVE-2018-20796, CVE-2010-4756, CVE-2019-9192 and CVE-2019-1010022 through CVE-2019-1010025 no longer apply to these images. The disputed records remain disputes in the historical review.
+- The six GCC records in the table below remain unverified. The [Alpine package database](https://secdb.alpinelinux.org/v3.25/main.json) did not identify fixes for these six records. The replacement binary does not directly import the reviewed file-buffer overflow symbol. That does not exclude indirect calls or compiled header copies. The separate aligned allocation check confirmed posix_memalign on this build.
+- CVE-2026-95690 is still in the [affected range](https://openssl-library.org/news/secadv/20261222.txt). The public Node TLS interface rejected the tested DTLS methods. That is a mitigation only. Require a fixed Node build and reassess the runtime before financial activation.
+- Both four-worker exercises passed in a disposable runtime. The networkless roles, image hygiene, isolated relay shutdown and bridge tests passed. A test listener stayed available locally while a peer on the guarded bridge could not connect. All three relay networks had both required driver options. Keyless status, audit verification and the existing receipt check passed. No new transfer or signing occurred.
+
 ## Offline verification at 3b21f45
 
 The [quickstart and CLI revision](https://github.com/suiee8/402x/commit/3b21f453e4c9c47d2ffcddba4ab4d01ef26838b4) passed `npm run verify` in a disposable Windows checkout with Node.js 26.15.1, npm 11.21.3 and OpenSSL 4.1.0. A fresh `npm ci --ignore-scripts` and `npm run build` preceded the checks.

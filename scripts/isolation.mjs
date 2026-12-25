@@ -31,10 +31,19 @@ function command(args, prefix = compose) {
   assert.equal(r.status, 0, 'Isolation check could not run. Check sandbox health.');
   return JSON.parse(r.stdout);
 }
-const { services, volumes } = command(['config', '--format', 'json']);
+const { services, volumes, networks } = command(['config', '--format', 'json']);
+assert.deepEqual(Object.keys(networks).sort(), ['facilitator-only', 'rpc-only', 'witness-only']);
+for (const network of Object.values(networks)) {
+  assert.equal(network.driver, 'bridge');
+  assert.deepEqual(network.driver_opts, {
+    'com.docker.network.bridge.enable_icc': 'false',
+    'com.docker.network.bridge.host_binding_ipv4': '127.0.0.1',
+  });
+}
 if (configOnly) {
   const outage = command(['-f', 'infra/outage.yaml', 'config', '--format', 'json']);
   assert.deepEqual(outage.volumes, volumes);
+  assert.deepEqual(outage.networks, networks);
   assert.deepEqual(outage.services, {
     ...services,
     seller: { ...services.seller, command: ['dist/apps/seller/src/server.js', '--outage'] },

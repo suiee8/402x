@@ -210,7 +210,13 @@ volumes:
     external: true
     name: x402-phase1_models
 
+x-relay-network: &relay-network
+  driver: bridge
+  driver_opts:
+    com.docker.network.bridge.enable_icc: 'false'
+    com.docker.network.bridge.host_binding_ipv4: '127.0.0.1'
+
 networks:
-  witness-only:
-  rpc-only:
-  facilitator-only:
+  witness-only: *relay-network
+  rpc-only: *relay-network
+  facilitator-only: *relay-network

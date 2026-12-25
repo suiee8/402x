@@ -33,7 +33,44 @@ assert.equal((await lookup('localhost', { family: 4 })).address, '127.0.0.1');
 
 // Never select a profile from the installed packages. The caller chooses the expected image.
 assert(['alpine', undefined].includes(process.argv[2]));
+if (process.argv[2] !== 'alpine' || process.argv[3] === 'shipping') {
+  assert.equal(process.arch, 'x64');
+  assert.equal(
+    process.env.NODE_OPTIONS,
+    '--no-addons --no-experimental-ffi --disable-sigusr1 --no-global-search-paths',
+  );
+  assert.deepEqual(globalPaths, []);
+  assert(!existsSync('/etc/ld.so.preload'));
+  // Require kernel heap randomization too. This is not proof of per-thread entropy.
+  assert.equal(readFileSync('/proc/sys/kernel/randomize_va_space', 'utf8').trim(), '2');
+  // Test the actual Node TLS interface. This does not patch embedded OpenSSL.
+  createSecureContext({ secureProtocol: 'TLS_method' });
+  for (const protocol of ['DTLS', 'DTLSv1', 'DTLSv1_2']) {
+    for (const role of ['', '_client', '_server']) {
+      const secureProtocol = protocol + role + '_method';
+      assert.throws(() => createSecureContext({ secureProtocol }), {
+        code: 'ERR_TLS_INVALID_PROTOCOL_METHOD',
+      });
+    }
+  }
+  assert.equal(isBuiltin('node:ffi'), false);
+  assert.throws(() => process.dlopen({ exports: {} }, '/absent.node'), {
+    code: 'ERR_DLOPEN_DISABLED',
+  });
+  assert(
+    !Object.keys(process.env).some((key) => /^(LD_|OPENSSL_|GCONV_PATH$|NODE_PATH$)/.test(key)),
+  );
+  assert.equal(process.env.LANG, 'C');
+  assert.equal(process.env.LC_ALL, 'C');
+  assert.equal(process.env.NLSPATH, '/dev/null');
+  for (const key of ['LANGUAGE', 'LC_MESSAGES', 'LOCPATH']) {
+    assert.equal(process.env[key], undefined, key);
+  }
+}
 if (process.argv[2] === 'alpine') {
+  assert(!existsSync('/lib64/ld-linux-x86-64.so.2'));
+  assert(!existsSync('/lib/libc.so.6'));
+  assert(!existsSync('/usr/lib/libc.so.6'));
   const { header, sharedObjects } = process.report.getReport();
   assert.equal(header.glibcVersionRuntime, undefined);
   assert(sharedObjects.includes('/lib/ld-musl-x86_64.so.1'));
@@ -64,32 +101,6 @@ if (process.argv[2] === 'alpine') {
     }),
   );
 } else {
-  assert.equal(process.arch, 'x64');
-  assert.equal(
-    process.env.NODE_OPTIONS,
-    '--no-addons --no-experimental-ffi --disable-sigusr1 --no-global-search-paths',
-  );
-  assert.deepEqual(globalPaths, []);
-  assert(!existsSync('/etc/ld.so.preload'));
-  // Require kernel heap randomization too. This is not proof of per-thread entropy.
-  assert.equal(readFileSync('/proc/sys/kernel/randomize_va_space', 'utf8').trim(), '2');
-  // Test the actual Node TLS interface. This does not patch embedded OpenSSL.
-  createSecureContext({ secureProtocol: 'TLS_method' });
-  for (const protocol of ['DTLS', 'DTLSv1', 'DTLSv1_2']) {
-    for (const role of ['', '_client', '_server']) {
-      const secureProtocol = protocol + role + '_method';
-      assert.throws(() => createSecureContext({ secureProtocol }), {
-        code: 'ERR_TLS_INVALID_PROTOCOL_METHOD',
-      });
-    }
-  }
-  assert.equal(isBuiltin('node:ffi'), false);
-  assert.throws(() => process.dlopen({ exports: {} }, '/absent.node'), {
-    code: 'ERR_DLOPEN_DISABLED',
-  });
-  assert(
-    !Object.keys(process.env).some((key) => /^(LD_|OPENSSL_|GCONV_PATH$|NODE_PATH$)/.test(key)),
-  );
   assert.equal(process.env.GLIBC_TUNABLES, 'glibc.pthread.stack_cache_size=0');
   const loader = '/lib64/ld-linux-x86-64.so.2';
   const { sharedObjects } = process.report.getReport();

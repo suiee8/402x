@@ -1,5 +1,11 @@
 # 402x Phase 1 handoff
 
+## Shipping runtime and bridge isolation after 4e367cc
+
+The payment runtime, bootstrap and model downloader now use a pinned Alpine musl root filesystem. The former Wolfi Dockerfile is retained for historical CI comparisons only. [Runtime evidence](TEST_RESULTS.md#musl-runtime-review) distinguishes the old glibc records from unresolved compiler and TLS findings. Keep activation blocked. Never initialize new state to test this migration.
+
+All three relay networks disable inter-container communication and default port bindings to loopback. The relay services publish no ports. Keep the application roles networkless and retain the Unix socket boundaries. Run the configuration check and the disposable bridge test on each target engine before use. The bridge rule does not restrict internet destinations by itself. Keep the fixed relay destinations, address checks and TLS authentication.
+
 ## Local runtime hardening after 257d1e0
 
 The operator and setup launcher now pin the local Docker endpoint, reject conflicting Docker, Compose and builder overrides, and exclude unrelated environment variables from child processes. Windows uses the Docker Desktop Linux pipe. Linux uses the standard local Docker socket. Review the endpoint explicitly before migrating to a rootless or nonstandard installation. This assumes trusted executables, local configuration, host and Docker administration.

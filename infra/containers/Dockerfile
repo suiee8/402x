@@ -1,22 +1,16 @@
-FROM node:26.15.1-trixie-slim@sha256:93330489917cc57bb5e8a42bed374e39b892d93bb7b8389b61e2a139f434016c AS deps
+FROM node:26.15.1-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS deps
 WORKDIR /app
 COPY package.json package-lock.json .npmrc ./
-RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund && mkdir -p /empty && touch /empty/.volume
-
-FROM cgr.dev/chainguard/glibc-dynamic@sha256:b5a44dcc898ff8303843118ace1c0ff7be53b260915e3fae8a38112528de4c22 AS libraries
-FROM cgr.dev/chainguard/wolfi-base@sha256:08fde33c72c0d405d41a7176291e445d12572ce9adc8fe494aa0be6e92f826a5 AS assemble
-# Keep the signed package database with the libraries. Only the build stage has apk.
-COPY --from=libraries / /rootfs/
-RUN apk --root=/rootfs --keys-dir=/etc/apk/keys --repositories-file=/etc/apk/repositories \
-    --no-cache --no-scripts add libatomic=16.2.0-r5
+RUN mkdir -p /empty && touch /empty/.volume && npm ci --omit=dev --ignore-scripts --no-audit --no-fund && \
+    apk --root=/rootfs --initdb --no-scripts --no-cache --keys-dir=/etc/apk/keys \
+    --repositories-file=/etc/apk/repositories add \
+    alpine-release=3.25.1-r0 alpine-keys=2.6-r0 ca-certificates-bundle=20261020-r0 \
+    musl=1.2.6-r7 libatomic=15.2.0-r9 libgcc=15.2.0-r9 libstdc++=15.2.0-r9
 
 FROM scratch AS node-only
-# Retain catalog restrictions alongside the GLIBC-SA-2026-0035 backport.
 ENV LANG=C LC_ALL=C NLSPATH=/dev/null
-# Avoid retaining unused pthread stacks and loading application-supplied native code.
-ENV GLIBC_TUNABLES=glibc.pthread.stack_cache_size=0 \
-    NODE_OPTIONS="--no-addons --no-experimental-ffi --disable-sigusr1 --no-global-search-paths"
-COPY --from=assemble /rootfs/ /
+ENV NODE_OPTIONS="--no-addons --no-experimental-ffi --disable-sigusr1 --no-global-search-paths"
+COPY --from=deps /rootfs/ /
 COPY --from=deps /usr/local/bin/node /nodejs/bin/node
 COPY --from=deps /usr/local/LICENSE /nodejs/LICENSE
 ENTRYPOINT ["/nodejs/bin/node"]
