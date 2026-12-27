@@ -1,5 +1,9 @@
 # 402x Phase 1 handoff
 
+## Debian verification input on 27 December 2026
+
+The hosted forky build at 3642ea3 received a mismatched payload for the GCC header. Independent downloads of the literal and percent-encoded upstream paths both reproduced the original reviewed digest. The CI build now decodes the response in a separate stage and checks that digest before the offline comparison against Debian. Shipping images and activation restrictions are unchanged.
+
 ## Desktop verification on 27 December 2026
 
 The local sandbox test now runs the disposable bridge probe after the isolation and relay checks. On desktop-linux the bridge probe and the three relay shutdown checks passed individually using the existing runtime image. The configuration-only check passed. The full running sandbox was not started.
