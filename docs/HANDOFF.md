@@ -1,5 +1,13 @@
 # 402x Phase 1 handoff
 
+## Desktop verification on 27 December 2026
+
+The local sandbox test now runs the disposable bridge probe after the isolation and relay checks. On desktop-linux the bridge probe and the three relay shutdown checks passed individually using the existing runtime image. The configuration-only check passed. The full running sandbox was not started.
+
+The offline gate at a0f8e0b passed 762 tests with 97.8% line coverage on Node 26.15.1. The original keyless audit and settlement inspection passed. A first dry run could not warm the stopped model service. With the existing model mounted read-only, the dry run returned a cache hit matching the inspected receipt. The two inspection relays and model service were stopped afterward. No new authorization or payment was made.
+
+Hosted Phase 1 and supply chain checks passed for 257d1e0 only in this comparison. Keep activation blocked pending the runtime and policy reviews below.
+
 ## Shipping runtime and bridge isolation after 4e367cc
 
 The payment runtime, bootstrap and model downloader now use a pinned Alpine musl root filesystem. The former Wolfi Dockerfile is retained for historical CI comparisons only. [Runtime evidence](TEST_RESULTS.md#musl-runtime-review) distinguishes the old glibc records from unresolved compiler and TLS findings. Keep activation blocked. Never initialize new state to test this migration.
