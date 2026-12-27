@@ -2,7 +2,7 @@
 
 ## Debian verification input on 27 December 2026
 
-The hosted forky build at 3642ea3 received a mismatched payload for the GCC header. Independent downloads of the literal and percent-encoded upstream paths both reproduced the original reviewed digest. The CI build now decodes the response in a separate stage and checks that digest before the offline comparison against Debian. Shipping images and activation restrictions are unchanged.
+The hosted forky build at 3642ea3 received a mismatched payload for the GCC header. The retry at 707e1e4 identified HTTP 503. GitHub and the [GNU GCC mirror](https://gitlab.com/gnutools/gcc/-/blob/feac724ca2f7ec4f085dd51aed941c6afe723b4e/libstdc%2B%2B-v3/include/std/bitset) independently reproduced the original reviewed digest. The offline build now checks the extracted Debian header directly against that unchanged upstream digest. The Debian package digest and exact version checks remain in place. Shipping images and activation restrictions are unchanged.
 
 ## Desktop verification on 27 December 2026
 
