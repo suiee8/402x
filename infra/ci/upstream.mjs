@@ -187,7 +187,13 @@ for (const id of ['CVE-2018-20796', 'CVE-2026-146837']) {
   const text = fetchText(tracker + id)
     .replace(/<[^>]+>/g, ' ')
     .replace(/\s+/g, ' ');
-  assert(text.includes(id) && text.includes('glibc source (unstable) (unfixed)'), id);
+  assert(text.includes(id), id);
+  if (id === 'CVE-2026-146837') {
+    assert(text.includes('glibc source (unstable) 2.44-7 1157144'), id);
+    assert(text.includes('forky 2.44-6 vulnerable'), id);
+  } else {
+    assert(text.includes('glibc source (unstable) (unfixed)'), id);
+  }
 }
 assert.equal(Object.keys(results).length, 17);
 writeFileSync(join(dir, 'upstream.json'), JSON.stringify(results));
