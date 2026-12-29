@@ -217,3 +217,31 @@ it('rejects a different receipt from the offline role before summarization', asy
   await expect(invoke('buyer:dry-run')).rejects.toThrow('CACHED_RECEIPT_CHANGED');
   expect(calls.at(-1)).toBe('ops/cache');
 });
+
+it('emits one JSON result without changing the offline buyer routing', async () => {
+  await runOperator(['--json', 'dry-run'], local, {});
+  expect(console.log).toHaveBeenCalledTimes(1);
+  const output = JSON.parse(String(vi.mocked(console.log).mock.calls[0]?.[0]));
+  expect(output).toMatchObject({
+    version: 1,
+    command: 'dry-run',
+    results: [{ outcome: 'DRY_RUN' }],
+  });
+  expect(calls.at(-1)).toBe('inspector/dry-run');
+});
+
+it('does not route confirmation controls through a formatted command', async () => {
+  await expect(runOperator(['--json', 'approve'], local, {})).rejects.toThrow(
+    'UNEXPECTED_ARGUMENT',
+  );
+  expect(calls).toEqual([]);
+});
+
+it('leads with the receipt status and keeps a cached result on the offline role', async () => {
+  completed = true;
+  await runOperator(['--human', 'dry-run'], local, {});
+  expect(console.log).toHaveBeenCalledTimes(1);
+  expect(console.log).toHaveBeenCalledWith(expect.stringMatching(/^CACHE_HIT/));
+  expect(calls.filter((call) => call.startsWith('payment/'))).toEqual([]);
+  expect(calls).toContain('ops/cache');
+});

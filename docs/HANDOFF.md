@@ -1,5 +1,7 @@
 # 402x Phase 1 handoff
 
+The [operator output](OPERATOR_OUTPUT.md) checks passed on Node 26.15.1 and npm 11.21.3. The offline suite passed all 766 tests in 43 files with 97.8% line coverage. No live operation or release was performed.
+
 [Debian](https://security-tracker.debian.org/tracker/CVE-2026-146837) now records the catalog fix in unstable glibc 2.44-7 under bug 1157144. CI checks this boundary and the still vulnerable forky 2.44-6 record separately. Keep the catalog restrictions and financial gates in place.
 
 ## Debian verification input on 27 December 2026

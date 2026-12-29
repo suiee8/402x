@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { parseEnv } from 'node:util';
 import assert from 'node:assert/strict';
 import { config, NETWORK, TOKEN } from '../dist/packages/config/index.js';
+import { testAmount } from '../dist/scripts/operator-output.js';
 import { Ledger } from '../dist/packages/ledger/index.js';
 import { RESOURCE_ID, ENDPOINT, MIME, reason } from '../dist/packages/shared/index.js';
 import { declared, DESCRIPTION } from '../dist/apps/payment-service/src/challenge.js';
@@ -84,6 +85,8 @@ try {
     offer.accepts[0].amount,
     'atomic units',
   );
+  console.log('Offer difference', testAmount(BigInt(offer.accepts[0].amount) - p.price));
+  console.log('Stopped before signing. No payment was sent.');
   console.log(
     decision,
     '| Exposure:',

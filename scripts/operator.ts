@@ -8,6 +8,7 @@ import { anchored, requestCheckpoint } from '../packages/audit/anchor.js';
 import { parseEnv } from 'node:util';
 import { createInterface } from 'node:readline/promises';
 import { formatUnits } from 'viem';
+import { testAmount, humanResult } from './operator-output.js';
 import { z } from 'zod';
 import { executeTask } from '../apps/buyer/src/executor.js';
 import { DEMO_TASK, intent, validatedPlan } from '../apps/buyer/src/controller.js';
@@ -43,7 +44,6 @@ const app = 'dist/apps/payment-service/src/main.js';
 const ai = 'dist/apps/planner/src/main.js';
 const file = 'infra/compose.yaml';
 const compose = ['compose', '--env-file', '.env', '-f', file];
-const output = (data: unknown) => console.log(JSON.stringify(data, null, 2));
 const approval = z.object({
   approval: z.object({
     binding: ID,
@@ -253,6 +253,7 @@ export async function confirmRelease(
   }
 }
 const help = [
+  'Use --human or --json before status, verify, doctor, audit-payment, dry-run, buy or e2e.',
   'Offline simulation (after npm run build): node scripts/quickstart.mjs',
   'Configured sandbox: npm run buyer:dry-run, npm run payments:status, npm run audit:verify',
   'See docs/TESTNET_SETUP.md for prerequisites and docs/INCIDENT_RESPONSE.md for recovery.',
@@ -264,9 +265,43 @@ export async function runOperator(
   content?: string,
   env: NodeJS.ProcessEnv = process.env,
 ) {
+  const format = args[0] === '--json' || args[0] === '--human' ? args[0] : undefined;
+  if (format) {
+    args = args.slice(1);
+    check(
+      ['status', 'verify', 'doctor', 'audit-payment', 'dry-run', 'buy', 'e2e'].includes(
+        args[0] ?? '',
+      ),
+      'UNEXPECTED_ARGUMENT',
+    );
+  }
+  const records: unknown[] = [];
+  const output = (value: unknown) => {
+    if (format === '--json') records.push(value);
+    else console.log(format === '--human' ? humanResult(value) : JSON.stringify(value, null, 2));
+  };
+  try {
+    await execute(args, content, env, output, format);
+    if (format === '--json')
+      console.log(JSON.stringify({ version: 1, command: args[0], results: records }));
+  } catch (error) {
+    if (format === '--json')
+      console.log(JSON.stringify({ version: 1, command: args[0], error: reason(error) }));
+    throw error;
+  }
+}
+
+async function execute(
+  args: string[],
+  content: string | undefined,
+  env: NodeJS.ProcessEnv,
+  output: (record: unknown) => void,
+  format: string | undefined,
+) {
   const [op, argument] = args;
   if (args.length <= 2 && ['--help', '-h'].includes(args.at(-1) ?? '')) {
-    console.log(help);
+    if (format) output({ help });
+    else console.log(help);
     return;
   }
   // Never silently drop a qualifier on an operation that can change accounting.
@@ -496,21 +531,23 @@ export async function runOperator(
     return;
   }
   const w = out.summary;
-  console.log(
-    'Mumbai demonstration weather (' +
-      w.temperatureC +
-      ' °C, ' +
-      w.humidityPercent +
-      '% humidity, ' +
-      w.conditions +
-      ')',
-  );
+  if (!format)
+    console.log(
+      'Mumbai demonstration weather (' +
+        w.temperatureC +
+        ' °C, ' +
+        w.humidityPercent +
+        '% humidity, ' +
+        w.conditions +
+        ')',
+    );
   output({
     status: out.outcome,
     network: NETWORK,
-    chargedThisRun: out.outcome === 'CONFIRMED' ? '0.001 test USDC' : '0',
+    chargedThisRun: out.outcome === 'CONFIRMED' ? testAmount(PRICE) : '0',
     receipt: EXPLORER + '/tx/' + out.tx,
     remainingTestUSDC: formatUnits(BigInt(out.remaining), 6),
+    ...(format ? { weather: w } : {}),
   });
   if (initial) {
     const duplicate = await executeTask(request, { ...tools, execute: cache(out.tx) });
