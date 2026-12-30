@@ -82,13 +82,13 @@ if (process.argv[2] === 'alpine') {
     'libatomic=15.2.0-r9',
     'libgcc=15.2.0-r9',
     'libstdc++=15.2.0-r9',
-    'musl=1.2.6-r7',
+    'musl=1.2.6-r9',
   ]);
   for (const name of ['libatomic', 'libstdc++', 'libgcc', 'musl']) {
     const record = records.find((block) => block.split('\n').includes('P:' + name));
     const commit =
       name === 'musl'
-        ? '68e3a21a1aa6cc7d2b493f6dcf2e3489d85bccac'
+        ? 'f38c79623bcab99467ca6e99bc76a85f6bdd0ba7'
         : '21530a8b7b00b34c648a6b3744d461f32203a885';
     assert(record.split('\n').includes('c:' + commit), name);
   }

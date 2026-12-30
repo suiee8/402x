@@ -68,7 +68,7 @@ for (const id of baseline('GCC', 7)) {
 const candidate = read('candidate');
 assert.equal(candidate.node, image.node);
 assert.equal(candidate.openssl, image.openssl);
-assert(candidate.inventory.includes('musl=1.2.6-r7'));
+assert(candidate.inventory.includes('musl=1.2.6-r9'));
 assert(candidate.sharedObjects.includes('/lib/ld-musl-x86_64.so.1'));
 for (const [label, count, source, installed] of [
   ['GCC', 7, 'gcc', '16.2.0-r5'],
