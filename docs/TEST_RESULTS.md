@@ -1,5 +1,9 @@
 # Phase 1 verification record
 
+## Offline pre-mainnet hardening on 30 December 2026
+
+On Node 26.15.1 / npm 11.21.3, a clean `npm ci --ignore-scripts` installed the updated lockfile. `npm audit --audit-level=low` reported zero advisories; `npm audit signatures` verified 247 registry signatures and 93 attestations. `npm run verify` passed typecheck, lint, formatting, build, development-key check, both disposable four-worker exercises and 767 offline tests in 43 files. Line coverage was 97.8% and branch coverage was 98.16%. The new display regression reproduced an oversized exposure incorrectly formatted as a balance before the fix, then passed after the fix; it also covers a noncanonical amount. This is offline evidence only; no image or live infrastructure verification was performed.
+
 ## Musl runtime review
 
 The following results supersede the older Wolfi deployment assessment for the three rebuilt 402x images only. They do not cover other programs, hosts, previously saved images or the separate model server.

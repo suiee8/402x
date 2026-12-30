@@ -15,7 +15,9 @@ export function humanResult(record: unknown): string {
     const exposure =
       status && typeof status === 'object' && 'exposure' in status ? status.exposure : undefined;
     const amount =
-      typeof exposure === 'string' && /^\d+$/.test(exposure)
+      typeof exposure === 'string' &&
+      /^(?:0|[1-9]\d{0,77})$/.test(exposure) &&
+      BigInt(exposure) < 1n << 256n
         ? testAmount(BigInt(exposure))
         : 'Unavailable';
     return [

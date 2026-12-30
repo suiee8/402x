@@ -1,5 +1,11 @@
 # 402x Phase 1 handoff
 
+## Offline pre-mainnet hardening on 30 December 2026
+
+The locked development dependency `minimatch` was updated from 11.0.19 to 11.0.31 to address [GHSA-p9q2-3w37-w9wr](https://github.com/advisories/GHSA-p9q2-3w37-w9wr); its transitive matcher dependency also moved to 1.1.14. The read-only operator display now rejects noncanonical or out-of-range exposure strings rather than presenting them as a valid test-USDC amount. No payment, ledger, signing, network profile, or persistent installation behavior changed.
+
+`npm ci --ignore-scripts`, `npm audit --audit-level=low`, `npm audit signatures`, and `npm run verify` passed on Node 26.15.1 / npm 11.21.3. The offline gate passed 767 tests in 43 files at 97.8% line coverage, and both disposable four-worker exercises recorded one reservation and zero signatures. No image scan, independent security review, live testnet settlement, or mainnet test was performed in this pass. Keep all [mainnet gates](MAINNET_CHECKLIST.md) and signing restrictions in place.
+
 The [operator output](OPERATOR_OUTPUT.md) checks passed on Node 26.15.1 and npm 11.21.3. The offline suite passed all 766 tests in 43 files with 97.8% line coverage. No live operation or release was performed.
 
 [Debian](https://security-tracker.debian.org/tracker/CVE-2026-146837) now records the catalog fix in unstable glibc 2.44-7 under bug 1157144. CI checks this boundary and the still vulnerable forky 2.44-6 record separately. Keep the catalog restrictions and financial gates in place.

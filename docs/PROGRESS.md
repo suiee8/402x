@@ -2,6 +2,8 @@
 
 ## Current local evidence
 
+The [30 December offline hardening](HANDOFF.md#offline-pre-mainnet-hardening-on-30-december-2026) passed 767 tests and removed the current npm advisory while preventing malformed exposures from being displayed as balances. Mainnet gates, unresolved runtime findings and independent review remain open.
+
 The [musl runtime review](TEST_RESULTS.md#musl-runtime-review) removes the glibc dependency from the three shipping images. Six GCC records and one OpenSSL record remain outstanding. Keep signing blocked. Rebuild all three roles on deployment and verify the destination bridge policy with `node scripts/check-bridge.mjs`.
 
 The [local runtime review](HANDOFF.md#local-runtime-hardening-after-257d1e0) passed 762 offline tests in 42 files. The new checks cover local endpoint selection and child-process environment restrictions. The relay startup period is also checked by the configuration-only isolation test. No new settlement or financial activation is authorized.
