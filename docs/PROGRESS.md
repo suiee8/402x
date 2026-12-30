@@ -2,6 +2,8 @@
 
 ## Current local evidence
 
+The same review replaced the unavailable Alpine musl r7 package with r9 in both images, checked the package provenance and passed disposable image, role and relay checks. An all-severity vulnerability scan and independent assessment remain outstanding.
+
 The [30 December offline hardening](HANDOFF.md#offline-pre-mainnet-hardening-on-30-december-2026) passed 767 tests and removed the current npm advisory while preventing malformed exposures from being displayed as balances. Mainnet gates, unresolved runtime findings and independent review remain open.
 
 The [musl runtime review](TEST_RESULTS.md#musl-runtime-review) removes the glibc dependency from the three shipping images. Six GCC records and one OpenSSL record remain outstanding. Keep signing blocked. Rebuild all three roles on deployment and verify the destination bridge policy with `node scripts/check-bridge.mjs`.

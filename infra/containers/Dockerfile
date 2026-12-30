@@ -5,7 +5,7 @@ RUN mkdir -p /empty && touch /empty/.volume && npm ci --omit=dev --ignore-script
     apk --root=/rootfs --initdb --no-scripts --no-cache --keys-dir=/etc/apk/keys \
     --repositories-file=/etc/apk/repositories add \
     alpine-release=3.25.1-r0 alpine-keys=2.6-r0 ca-certificates-bundle=20261020-r0 \
-    musl=1.2.6-r7 libatomic=15.2.0-r9 libgcc=15.2.0-r9 libstdc++=15.2.0-r9
+    musl=1.2.6-r9 libatomic=15.2.0-r9 libgcc=15.2.0-r9 libstdc++=15.2.0-r9
 
 FROM scratch AS node-only
 ENV LANG=C LC_ALL=C NLSPATH=/dev/null
